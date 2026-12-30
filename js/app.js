@@ -1,0 +1,664 @@
+(function(){
+'use strict';
+const Core=window.JadwalyCore, QUESTIONS=window.JadwalyQuestions||[], TAHSILI=window.JadwalyTahsili||[];
+const CURRICULUM=window.JadwalyCurriculum||null, GULF=window.JadwalyGulfExams||{meta:{},subjects:{},questions:[]};
+const KEY='jadwaly-gulf-v1';
+// محاكاة الدفع وتوليد الأكواد المحلي للتطوير المحلي فقط. أي نطاق منشور يعمل بوضع إنتاج:
+// لا توليد أكواد داخل التطبيق العام، ولا تفعيل إلا بكود خادم/لوحة مالك أو دفع حقيقي لاحقًا.
+const IS_LOCAL_DEV=['localhost','127.0.0.1','::1'].includes(location.hostname)||location.protocol==='file:';
+const DEMO_MODE=IS_LOCAL_DEV&&new URLSearchParams(location.search).get('demo')!=='0';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>new Date().toISOString().slice(0,10);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+let state=load();
+let view='home';
+let training=null, simulation=null, timer=null, simTimer=null, prayerAttempted='';
+let focus={seconds:25*60,total:25*60,running:false};
+let focusHeading=false;
+
+function defaults(){return {
+  countryId:null, cityByCountry:{}, theme:'light', track:'scientific', examTab:'qudrat',
+  curriculumGrade:'g10', curriculumTrack:'general', apiBase:'', account:null, apiToken:'', syncUpdatedAt:0,
+  tasks:[
+    {id:uid(),title:'مراجعة درس اليوم',subject:'قدرات',time:'16:00',done:false,date:today()},
+    {id:uid(),title:'حل 10 أسئلة تدريبية',subject:'قدرات',time:'17:00',done:false,date:today()}
+  ],
+  lessons:[{id:uid(),subject:'القدرات — لفظي',day:'اليوم',time:'16:00'}],
+  cards:[
+    {id:uid(),front:'ما علاقة «طبيب : مستشفى»؟',back:'مكان عمل الشخص'},
+    {id:uid(),front:'مساحة المثلث؟',back:'نصف القاعدة × الارتفاع'},
+    {id:uid(),front:'أفضل مراجعة قبل الاختبار؟',back:'مراجعة الأخطاء والمحاكاة بتوقيت حقيقي'}
+  ],
+  cardIndex:0, cardFlipped:false,
+  stats:{}, mistakes:[], trainingDay:today(), trainingCount:0, simulationsUsed:0,
+  premiumUntil:0, codes:[], orders:[], focusSessions:0, prayerCache:null
+};}
+function load(){
+  try{const raw=localStorage.getItem(KEY); if(raw){const loaded=Object.assign(defaults(),JSON.parse(raw));
+    if(!DEMO_MODE){loaded.codes=[];loaded.orders=(loaded.orders||[]).filter(o=>!o.demo);}
+    return loaded;}}catch(e){}
+  return defaults();
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){toast('تعذر الحفظ المحلي على هذا الجهاز.');}}
+function country(){return Core.countryById(state.countryId||'sa');}
+function city(){return Core.cityById(state.countryId||'sa',(state.cityByCountry||{})[state.countryId||'sa']);}
+function applyCountryTheme(){
+  const c=country(), t=c.theme||{};
+  document.body.dataset.country=c.id;
+  const root=document.documentElement.style;
+  root.setProperty('--brand',t.brand||'#006c35'); root.setProperty('--brand2',t.brand2||'#0a8a4b');
+  root.setProperty('--hero2',t.hero2||'#123f2a'); root.setProperty('--accent',t.accent||'#c8a95b');
+  const meta=document.querySelector('#themeColor'); if(meta)meta.content=t.brand||'#006c35';
+}
+function updateOnlineStatus(){const el=$('#offlineAlert'); if(el)el.hidden=navigator.onLine;}
+function isPremium(){return state.premiumUntil>Date.now();}
+function toast(msg){const t=$('#toast');clearTimeout(t._h);t.hidden=false;t.textContent='';requestAnimationFrame(()=>{t.textContent=msg;});t._h=setTimeout(()=>t.hidden=true,Math.max(3500,Math.min(8000,msg.length*70)));}
+function scrollTop(){window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'instant'});}
+function fmtDate(ts){return new Intl.DateTimeFormat('ar',{dateStyle:'medium'}).format(new Date(ts));}
+
+function init(){
+  document.body.dataset.theme=state.theme; applyCountryTheme(); updateOnlineStatus();
+  window.addEventListener('online',()=>{updateOnlineStatus();toast('عاد الاتصال.');});
+  window.addEventListener('offline',updateOnlineStatus);
+  renderGate(); updateHeader(); render();
+  document.querySelectorAll('.bottom-nav button').forEach(b=>b.addEventListener('click',()=>{view=b.dataset.view;focusHeading=true;render();scrollTop();}));
+  if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+function renderGate(){
+  const gate=$('#countryGate'); gate.hidden=!!state.countryId;
+  $('#countryChoices').innerHTML=Core.COUNTRIES.map(c=>`<button type="button" data-country="${c.id}" style="--choice:${c.theme.brand};--choice2:${c.theme.hero2}"><span aria-hidden="true">${c.flag}</span>${c.name}<small>${c.theme.motif} ${c.theme.welcome}</small><small class="muted">${Core.priceLabel(c.id,'monthly')} / شهريًا</small></button>`).join('');
+  gate.querySelectorAll('[data-country]').forEach(b=>{const preview=()=>{const old=state.countryId;state.countryId=b.dataset.country;applyCountryTheme();state.countryId=old;};b.onmouseenter=preview;b.onfocus=preview;b.onmouseleave=applyCountryTheme;b.onblur=applyCountryTheme;b.onclick=()=>{state.countryId=b.dataset.country;state.prayerCache=null;prayerAttempted='';save();gate.hidden=true;syncGate();applyCountryTheme();updateHeader();focusHeading=true;render();toast('تم اختيار '+country().name);};});
+  syncGate();
+  if(!gate.hidden){const first=gate.querySelector('[data-country]');if(first&&!gate.contains(document.activeElement))first.focus();}
+}
+function syncGate(){const open=!$('#countryGate').hidden;document.querySelectorAll('.topbar,#app,.bottom-nav,.skip-link').forEach(el=>{if('inert' in el)el.inert=open;});}
+function updateHeader(){
+  applyCountryTheme(); $('#countryLabel').textContent=state.countryId?`${country().flag} ${country().name} • ${city().name}`:'دول الخليج';
+  $('#premiumBadge').hidden=!isPremium();
+  const alert=$('#expiryAlert');
+  if(isPremium()&&Core.shouldWarnExpiry(state.premiumUntil)){
+    alert.hidden=false;alert.textContent=`تنبيه: ينتهي اشتراكك البريميوم خلال ${Core.daysLeft(state.premiumUntil)} يوم (${fmtDate(state.premiumUntil)}).`;
+  }else alert.hidden=true;
+}
+function focusKey(el){
+  if(!el||el===document.body||!$('#app').contains(el))return null;
+  if(el.id)return '#'+CSS.escape(el.id);
+  const d=Object.keys(el.dataset||{})[0];
+  return d?`[data-${d.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())}="${CSS.escape(el.dataset[d])}"]`:null;
+}
+function render(){
+  updateHeader();
+  document.querySelectorAll('.bottom-nav button').forEach(b=>{const on=b.dataset.view===view;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+  const app=$('#app');
+  if(!state.countryId){app.innerHTML='';return;}
+  const ae=document.activeElement;
+  const key=focusHeading?null:focusKey(ae);
+  const focusText=!focusHeading&&!key&&app.contains(ae)?ae.textContent.trim():'';
+  const hadFocus=!!key||!!focusText;
+  ({home:renderHome,qudrat:renderQudrat,curriculum:renderCurriculum,focus:renderFocus,cards:renderCards,premium:renderPremium,settings:renderSettings}[view]||renderHome)(app);
+  bindCommon(app);
+  if(focusHeading){focusHeading=false;const h=app.querySelector('h1');if(h){h.tabIndex=-1;h.focus({preventScroll:true});}}
+  else if(hadFocus){const el=key?app.querySelector(key):[...app.querySelectorAll('button,summary')].find(x=>x.textContent.trim()===focusText);if(el)el.focus({preventScroll:true});
+    else{const h=app.querySelector('h1,h2');if(h){h.tabIndex=-1;h.focus({preventScroll:true});}}}
+}
+function bindCommon(app){
+  app.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{view=b.dataset.go;focusHeading=true;render();scrollTop();});
+}
+
+/* الرئيسية والمنظم والصلاة */
+function prayerData(){
+  const c=state.prayerCache;
+  if(c&&c.countryId===state.countryId&&c.cityId===city().id&&c.date===today())return c.data;
+  return Core.prayerTimes(state.countryId,new Date(),city().id);
+}
+async function fetchPrayer(){
+  const c=country(), ct=city(); const key=state.countryId+ct.id+today();
+  if(prayerAttempted===key)return false; prayerAttempted=key;
+  if(!navigator.onLine)return false;
+  try{
+    const url=`https://api.aladhan.com/v1/timingsByCity?city=${encodeURIComponent(ct.cityEn)}&country=${encodeURIComponent(c.countryEn)}&method=4`;
+    const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),6000);
+    const res=await fetch(url,{signal:ctl.signal}); clearTimeout(to);
+    if(!res.ok)throw new Error('bad response');
+    const json=await res.json(); const t=json.data.timings;
+    const conv=v=>{let [h,m]=v.split(':').map(Number);const s=h<12?'ص':'م';h=h%12||12;return `${h}:${String(m).padStart(2,'0')} ${s}`;};
+    const data={fajr:conv(t.Fajr),sunrise:conv(t.Sunrise),dhuhr:conv(t.Dhuhr),asr:conv(t.Asr),maghrib:conv(t.Maghrib),isha:conv(t.Isha),source:'Aladhan عند الاتصال',city:ct.name,cityId:ct.id,timezone:c.timezone};
+    state.prayerCache={countryId:state.countryId,cityId:ct.id,date:today(),data};save();
+    if(view==='home')render();
+    return true;
+  }catch(e){return false;/* يبقى الحساب المحلي التقريبي */}
+}
+function renderHome(app){
+  const p=prayerData(); const done=state.tasks.filter(t=>t.done).length;
+  app.innerHTML=`
+  <section class="hero country-hero"><div class="hero-motif" aria-hidden="true">${country().theme.motif}</div><h1>${country().theme.welcome} في ${country().name} ${country().flag}</h1>
+  <p>${country().theme.tagline} البريميوم يبدأ من ${Core.priceLabel(state.countryId,'monthly')} شهريًا.</p>
+  <div class="row" style="margin-top:16px"><button class="btn gold" data-go="qudrat">ابدأ تدريب القدرات</button><button class="btn secondary" data-go="focus" style="color:#fff;border-color:#fff">جلسة تركيز 25 دقيقة</button></div></section>
+
+  <div class="grid">
+    <section class="card"><h2>🕌 مواقيت الصلاة — ${esc(p.city)}</h2><label class="field">المدينة<select class="input" id="citySelect">${country().cities.map(ct=>`<option value="${ct.id}" ${ct.id===city().id?'selected':''}>${ct.name}</option>`).join('')}</select></label>
+      <div class="prayer-grid">${[['الفجر',p.fajr],['الشروق',p.sunrise],['الظهر',p.dhuhr],['العصر',p.asr],['المغرب',p.maghrib],['العشاء',p.isha]].map(x=>`<div class="prayer"><span>${x[0]}</span><strong>${x[1]}</strong></div>`).join('')}</div>
+      <p class="muted small">المصدر: ${esc(p.source)} • المنطقة الزمنية ${esc(p.timezone||country().timezone)}. تحقق دائمًا من تقويم مدينتك أو مسجدك؛ قد تختلف الدقائق حسب طريقة الحساب.</p>
+      <button class="btn secondary" id="refreshPrayer">تحديث عند الاتصال</button></section>
+
+    <section class="card"><h2>✅ مهام اليوم (${done}/${state.tasks.length})</h2>
+      <div>${state.tasks.map(t=>`<div class="task ${t.done?'done':''}"><input type="checkbox" data-task="${t.id}" ${t.done?'checked':''} aria-label="إنجاز ${esc(t.title)}"><div style="flex:1"><div class="task-title"><strong>${esc(t.title)}</strong></div><span class="pill">${esc(t.subject)}</span> <span class="muted">${esc(t.time||'')}</span></div><button type="button" class="btn secondary" data-del-task="${t.id}" aria-label="حذف مهمة ${esc(t.title)}">حذف</button></div>`).join('')||'<p class="muted">لا مهام بعد.</p>'}</div>
+      <form id="taskForm"><label class="field">مهمة جديدة<input class="input" name="title" required maxlength="90" placeholder="مثال: مراجعة التناظر"></label>
+      <div class="row"><input class="input" name="subject" placeholder="المادة" aria-label="مادة المهمة" style="flex:1;min-width:140px"><input class="input" name="time" type="time" aria-label="وقت المهمة" style="flex:1;min-width:130px"></div>
+      <button class="btn" style="margin-top:10px">إضافة مهمة</button></form></section>
+
+    <section class="card"><h2>📚 جدول الدروس</h2>
+      ${state.lessons.map(l=>`<div class="task"><div style="flex:1"><strong>${esc(l.subject)}</strong><div class="muted">${esc(l.day)} • ${esc(l.time)}</div></div><button type="button" class="btn secondary" data-del-lesson="${l.id}" aria-label="حذف درس ${esc(l.subject)}">حذف</button></div>`).join('')||'<p class="muted">لا دروس بعد.</p>'}
+      <form id="lessonForm"><label class="field">الدرس<input class="input" name="subject" required maxlength="80"></label>
+      <div class="row"><select class="input" name="day" aria-label="يوم الدرس" style="flex:1;min-width:130px">${['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','اليوم'].map(d=>`<option>${d}</option>`).join('')}</select><input class="input" name="time" type="time" required aria-label="وقت الدرس" style="flex:1;min-width:130px"></div>
+      <button class="btn" style="margin-top:10px">إضافة درس</button></form></section>
+
+    <section class="card"><h2>🎓 منهج الثانوية والتدريب المحلي</h2>
+      <p class="muted">${state.countryId==='sa'?'هيكل منهج الثانوية السعودي بالصفوف والمسارات والمواد والوحدات والدروس، مع إضافة خطة للمنظم بضغطة.':'تدريب بداية خاص بدولتك بهيكل موحد، مع تنبيه المراجعة المنهجية المحلية قبل الإطلاق.'}</p>
+      <div class="row"><button class="btn" data-go="${state.countryId==='sa'?'curriculum':'qudrat'}">${state.countryId==='sa'?'فتح منهج الثانوية':'فتح تدريب '+country().name}</button></div></section>
+
+    <section class="card"><h2>📈 تقدمك</h2>
+      <p>جلسات تركيز مكتملة: <strong>${state.focusSessions}</strong></p>
+      <p>أسئلة أجبت عنها: <strong>${Object.values(state.stats).reduce((a,s)=>a+s.total,0)}</strong></p>
+      <p>المحاكيات المستخدمة: <strong>${state.simulationsUsed}</strong>${isPremium()?'':' (المجاني: واحدة)'}</p>
+      <button class="btn secondary" data-go="premium">${isPremium()?'بريميوم مفعّل حتى '+fmtDate(state.premiumUntil):'عرض خطط البريميوم'}</button></section>
+  </div>`;
+  app.querySelectorAll('[data-task]').forEach(x=>x.onchange=()=>{const t=state.tasks.find(t=>t.id===x.dataset.task);t.done=x.checked;save();render();});
+  app.querySelectorAll('[data-del-task]').forEach(b=>b.onclick=()=>{state.tasks=state.tasks.filter(t=>t.id!==b.dataset.delTask);save();render();});
+  app.querySelectorAll('[data-del-lesson]').forEach(b=>b.onclick=()=>{state.lessons=state.lessons.filter(l=>l.id!==b.dataset.delLesson);save();render();});
+  $('#taskForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);state.tasks.push({id:uid(),title:f.get('title'),subject:f.get('subject')||'عام',time:f.get('time'),done:false,date:today()});save();render();};
+  $('#lessonForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);state.lessons.push({id:uid(),subject:f.get('subject'),day:f.get('day'),time:f.get('time')});save();render();};
+  $('#citySelect').onchange=e=>{state.cityByCountry=state.cityByCountry||{};state.cityByCountry[state.countryId]=e.target.value;state.prayerCache=null;prayerAttempted='';save();render();};
+  $('#refreshPrayer').onclick=async()=>{if(!navigator.onLine)return toast('أنت غير متصل؛ المعروض هو الحساب المحلي التقريبي.');prayerAttempted='';toast(await fetchPrayer()?'تم تحديث مواقيت الصلاة.':'تعذر جلب المواقيت؛ المعروض هو الحساب المحلي التقريبي.');};
+  fetchPrayer();
+}
+
+/* القدرات */
+function availableQuestions(skill){
+  return QUESTIONS.filter(q=>(!skill||q.skill===skill)&&(state.track!=='theoretical'||q.skill!=='algebra'));
+}
+function recordAnswer(q,correct){
+  state.stats[q.skill]=state.stats[q.skill]||{correct:0,total:0};
+  state.stats[q.skill].total++; if(correct)state.stats[q.skill].correct++;
+  if(!correct && !state.mistakes.some(m=>m.id===q.id))state.mistakes.unshift({id:q.id,at:Date.now()});
+  if(correct)state.mistakes=state.mistakes.filter(m=>m.id!==q.id);
+  save();
+}
+function questionHtml(q,selected,checked){
+  return `<p class="question">${esc(q.text)}</p><div class="options">${q.options.map((o,i)=>{
+    let cls='option'; if(selected===i)cls+=' selected'; if(checked&&i===q.answer)cls+=' correct'; if(checked&&selected===i&&i!==q.answer)cls+=' wrong';
+    const note=checked&&i===q.answer?'<span class="sr-only"> (الإجابة الصحيحة)</span>':(checked&&selected===i?'<span class="sr-only"> (إجابتك، غير صحيحة)</span>':'');
+    return `<button type="button" class="${cls}" data-option="${i}" aria-pressed="${selected===i}" ${checked?'disabled':''}>${'أبجد'[i]}. ${esc(o)}${note}</button>`;
+  }).join('')}</div>`;
+}
+function renderQudrat(app){
+  if(simulation)return renderSimulation(app);
+  if(training)return renderTraining(app);
+  const counts=Core.simulationCounts(state.track);
+  app.innerHTML=`
+  <section class="hero country-hero"><div class="hero-motif" aria-hidden="true">${country().theme.motif}</div><h1>🎯 الاختبارات — ${country().name}</h1><p>بنك بداية أصلي على نمط قياس: ${QUESTIONS.length} سؤالًا (${QUESTIONS.filter(q=>q.type==='verbal').length} لفظي و${QUESTIONS.filter(q=>q.type==='quant').length} كمي). المحتوى قابل للتوسع، وليس بنكًا نهائيًا بعد.</p></section>
+  <div class="tabs" role="group" aria-label="نوع التدريب">
+    <button type="button" class="btn ${state.examTab==='qudrat'?'':'secondary'}" data-exam-tab="qudrat" aria-pressed="${state.examTab==='qudrat'}">🎯 قدرات سعودي</button>
+    <button type="button" class="btn ${state.examTab==='tahsili'?'':'secondary'}" data-exam-tab="tahsili" aria-pressed="${state.examTab==='tahsili'}">📘 تحصيلي سعودي</button>
+    ${state.countryId!=='sa'?`<button type="button" class="btn ${state.examTab==='gulf'?'':'secondary'}" data-exam-tab="gulf" aria-pressed="${state.examTab==='gulf'}">${country().flag} تدريب ${country().name}</button>`:''}
+    <button class="btn secondary" data-go="curriculum">🎓 منهج الثانوية</button>
+  </div>
+  ${state.examTab==='tahsili'?tahsiliHtml():''}
+  ${state.examTab==='gulf'&&state.countryId!=='sa'?gulfHtml():''}
+  <div class="grid">
+    <section class="card"><h2>اختر المسار</h2>
+      <div class="row"><button type="button" class="btn ${state.track==='scientific'?'':'secondary'}" data-track="scientific" aria-pressed="${state.track==='scientific'}">علمي — 55% لفظي / 45% كمي</button>
+      <button type="button" class="btn ${state.track==='theoretical'?'':'secondary'}" data-track="theoretical" aria-pressed="${state.track==='theoretical'}">نظري — 75% لفظي / 25% كمي</button></div>
+      <p class="muted">المسار النظري يستبعد الجبر. المحاكاة: 120 سؤالًا (${counts.verbal} لفظي + ${counts.quant} كمي)، 5 أقسام × 24، و25 دقيقة لكل قسم، ولا رجوع لقسم منتهٍ.</p>
+      <button class="btn gold" id="startSim">بدء محاكاة كاملة</button>
+      ${!isPremium()?`<p class="muted small">المجاني: محاكاة واحدة. استخدمت ${state.simulationsUsed}.</p>`:''}</section>
+
+    <section class="card"><h2>تدريب بالمهارة</h2>
+      <label class="field">المهارة<select class="input" id="skillSelect"><option value="">كل المهارات</option>
+      ${Object.entries(Core.SKILLS).filter(([id,s])=>state.track!=='theoretical'||id!=='algebra').map(([id,s])=>`<option value="${id}">${s.name} (${availableQuestions(id).length})</option>`).join('')}</select></label>
+      <button class="btn" id="startTraining">بدء التدريب</button>
+      <p class="muted small">${isPremium()?'تدريب غير محدود مع الشرح.':`المجاني: 10 أسئلة يوميًا. أجبت اليوم عن ${state.trainingDay===today()?state.trainingCount:0}. الشرح الكامل للبريميوم.`}</p></section>
+
+    <section class="card ${isPremium()?'':'locked'}"><h2>📉 تقدم المهارات</h2>
+      ${isPremium()?progressHtml():'<p class="muted">منحنى التقدم لكل مهارة متاح في البريميوم.</p><button class="btn gold" data-go="premium">تفعيل البريميوم</button>'}</section>
+
+    <section class="card ${isPremium()?'':'locked'}"><h2>❌ غلطاتي (${state.mistakes.length})</h2>
+      ${isPremium()?(state.mistakes.length?state.mistakes.slice(0,10).map(m=>{const q=QUESTIONS.concat(TAHSILI,GULF.questions).find(x=>x.id===m.id);return q?`<div class="task"><div><strong>${q.exam==='tahsili'?'تحصيلي — '+Core.TAHSILI_SUBJECTS[q.subject].name:(q.type==='gulf-training'?(GULF.subjects[q.subject]?.name||q.subject)+' • '+esc(q.topic):Core.SKILLS[q.skill].name)}</strong><div>${esc(q.text)}</div><div class="muted">الإجابة: ${esc(q.options[q.answer])} — ${esc(q.explanation)}</div></div></div>`:'';}).join(''):'<p class="muted">لا أخطاء محفوظة. أحسنت!</p>'):'<p class="muted">حفظ الغلطات ومراجعتها دائمًا من مزايا البريميوم.</p><button class="btn gold" data-go="premium">عرض البريميوم</button>'}</section>
+
+    <section class="card"><h2>🤖 مساعد الشرح</h2>
+      ${isPremium()?`<label class="field">اسأل عن مهارة أو طريقة حل<input class="input" id="assistantInput" placeholder="مثال: كيف أحل التناظر؟"></label><button class="btn" id="askAssistant">اشرح لي</button><p id="assistantOut" class="muted" role="status"></p>`:'<p class="muted">مساعد الشرح متاح في البريميوم.</p><button class="btn gold" data-go="premium">تفعيل البريميوم</button>'}</section>
+
+    <section class="card"><h2>منهج الثانوية وبقية الدول</h2><p class="muted">هيكل منهج الثانوية السعودي جاهز بالصفوف والمسارات، ولكل دولة خليجية أخرى تدريب بداية بهيكل موحد. المحتوى يحتاج مراجعة منهجية محلية قبل الإطلاق التجاري.</p><button class="btn secondary" data-go="curriculum">فتح منهج الثانوية السعودي</button></section>
+  </div>`;
+  app.querySelectorAll('[data-track]').forEach(b=>b.onclick=()=>{state.track=b.dataset.track;save();render();});
+  app.querySelectorAll('[data-exam-tab]').forEach(b=>b.onclick=()=>{state.examTab=b.dataset.examTab;save();render();});
+  const startTahsili=$('#startTahsili'); if(startTahsili)startTahsili.onclick=()=>{
+    if(state.trainingDay!==today()){state.trainingDay=today();state.trainingCount=0;}
+    if(!isPremium()&&state.trainingCount>=10)return toast('وصلت لحد التدريب المجاني اليومي المشترك بين القدرات والتحصيلي.');
+    const subject=$('#tahsiliSubject').value;
+    const pool=Core.seededShuffle(TAHSILI.filter(q=>!subject||q.subject===subject),Date.now());
+    training={kind:'tahsili',pool,index:0,selected:null,checked:false,correct:0};render();
+  };
+  const startGulf=$('#startGulf'); if(startGulf)startGulf.onclick=()=>{
+    if(state.trainingDay!==today()){state.trainingDay=today();state.trainingCount=0;}
+    if(!isPremium()&&state.trainingCount>=10)return toast('وصلت لحد التدريب المجاني اليومي المشترك.');
+    const subject=$('#gulfSubject').value;
+    const pool=Core.seededShuffle(GULF.questions.filter(q=>q.country===state.countryId&&(!subject||q.subject===subject)),Date.now());
+    training={kind:'gulf',pool,index:0,selected:null,checked:false,correct:0};render();
+  };
+  $('#startTraining').onclick=()=>{
+    if(state.trainingDay!==today()){state.trainingDay=today();state.trainingCount=0;}
+    if(!isPremium()&&state.trainingCount>=10)return toast('وصلت لحد التدريب المجاني اليومي.');
+    const skill=$('#skillSelect').value; const pool=Core.seededShuffle(availableQuestions(skill),Date.now());
+    training={kind:'qudrat',pool,index:0,selected:null,checked:false,correct:0};render();
+  };
+  $('#startSim').onclick=()=>{
+    if(!isPremium()&&state.simulationsUsed>=1)return toast('استخدمت المحاكاة المجانية. البريميوم يفتح محاكيات غير محدودة.');
+    try{
+      const built=Core.buildSimulation(QUESTIONS,state.track,Date.now());
+      simulation={...built,section:0,index:0,answers:{},finished:false,deadline:Date.now()+25*60000};
+      state.simulationsUsed++;save();startSimTimer();render();
+    }catch(e){toast(e.message);}
+  };
+  const ask=$('#askAssistant');
+  if(ask)ask.onclick=()=>{
+    const q=$('#assistantInput').value; $('#assistantOut').textContent=assistantReply(q);
+  };
+}
+function tahsiliHtml(){
+  const bySubject=Object.entries(Core.TAHSILI_SUBJECTS).map(([id,s])=>`${s.icon} ${s.name}: ${TAHSILI.filter(q=>q.subject===id).length}`).join(' • ');
+  return `<section class="card" style="margin-top:14px"><h2>📘 التحصيلي — السعودية</h2>
+  <p class="muted">بنك بداية أصلي: ${TAHSILI.length} سؤالًا بشرح (${bySubject}). هذا بداية قابلة للتوسع، وليس تغطية كاملة لمنهج الثانوية بعد.</p>
+  <label class="field">المادة<select class="input" id="tahsiliSubject"><option value="">كل المواد</option>
+  ${Object.entries(Core.TAHSILI_SUBJECTS).map(([id,s])=>`<option value="${id}">${s.icon} ${s.name} (${TAHSILI.filter(q=>q.subject===id).length})</option>`).join('')}</select></label>
+  <button class="btn" id="startTahsili">بدء تدريب التحصيلي</button>
+  <p class="muted small">${isPremium()?'تدريب غير محدود مع شرح كل إجابة وغلطاتي وتقدم المواد.':`المجاني: 10 أسئلة تدريب يوميًا مشتركة مع القدرات. أجبت اليوم عن ${state.trainingDay===today()?state.trainingCount:0}. الشرح الكامل وغلطاتي للبريميوم.`}</p>
+  <p class="muted small">هيكل البيانات منفصل حسب الدولة والامتحان والمادة والموضوع، فيمكن إضافة منهج الثانوية وبقية دول الخليج دون إعادة بناء.</p>
+  ${isPremium()?`<h3>تقدم مواد التحصيلي</h3>${Object.entries(Core.TAHSILI_SUBJECTS).map(([id,sub])=>{const st=state.stats[id]||{correct:0,total:0};const pct=st.total?Math.round(st.correct/st.total*100):0;return `<div style="margin:10px 0"><div class="row spread"><strong>${sub.icon} ${sub.name}</strong><span>${st.correct}/${st.total} • ${pct}%</span></div><div class="progress" aria-hidden="true"><i style="width:${pct}%"></i></div></div>`;}).join('')}
+  <h3>غلطاتي في التحصيلي (${state.mistakes.filter(m=>TAHSILI.some(q=>q.id===m.id)).length})</h3>
+  ${state.mistakes.filter(m=>TAHSILI.some(q=>q.id===m.id)).slice(0,10).map(m=>{const q=TAHSILI.find(x=>x.id===m.id);return `<div class="task"><div><strong>${Core.TAHSILI_SUBJECTS[q.subject].name} • ${esc(q.topic)}</strong><div>${esc(q.text)}</div><div class="muted">الإجابة: ${esc(q.options[q.answer])} — ${esc(q.explanation)}</div></div></div>`;}).join('')||'<p class="muted">لا أخطاء تحصيلي محفوظة بعد.</p>'}`:''}
+  </section>`;
+}
+function progressHtml(){
+  const rows=Object.entries(Core.SKILLS).concat(Object.entries(Core.TAHSILI_SUBJECTS).map(([id,s])=>[id,{name:'تحصيلي — '+s.name}])).map(([id,s])=>{const st=state.stats[id]||{correct:0,total:0};const pct=st.total?Math.round(st.correct/st.total*100):0;
+    return `<div style="margin:12px 0"><div class="row spread"><strong>${s.name}</strong><span>${st.correct}/${st.total} • ${pct}%</span></div><div class="progress" aria-hidden="true"><i style="width:${pct}%"></i></div></div>`;}).join('');
+  return rows;
+}
+function assistantReply(q){
+  q=String(q||'');
+  if(q.includes('تناظر'))return 'في التناظر: حدد العلاقة بين الكلمتين بجملة قصيرة، ثم طبّق الجملة نفسها على الخيارات واحذف ما لا يطابق الاتجاه.';
+  if(q.includes('مقروء')||q.includes('نص'))return 'في استيعاب المقروء: اقرأ السؤال أولًا، حدد موضع المعلومة في النص، واختر ما يقوله النص لا ما تعرفه من خارجه.';
+  if(q.includes('هندسة')||q.includes('مساحة'))return 'في الهندسة: ارسم الشكل، اكتب القانون، عوّض بالأرقام، وانتبه لوحدات المساحة والمحيط.';
+  if(q.includes('نسب')||q.includes('مئو'))return 'في النسب: حوّل النسبة إلى كسر من 100، ثم اضرب في العدد الكلي واقسم على 100.';
+  if(q.includes('وقت')||q.includes('محاكاة'))return 'في المحاكاة: لا تعلق بسؤال واحد؛ علّم عليه داخل القسم وعد إليه قبل انتهاء 25 دقيقة، لأنك لن ترجع لقسم منتهٍ.';
+  return 'ابدأ بتحديد نوع السؤال والمهارة، واستبعد خيارين واضحي الخطأ، ثم قارن بين الباقيين بسبب واحد محدد. جرّب كلمات مثل: تناظر، مقروء، هندسة، نسب، محاكاة.';
+}
+function renderTraining(app){
+  const q=training.pool[training.index];
+  if(!q){if(!training.pool.length){app.innerHTML=`<section class="card"><h1>لا أسئلة متاحة</h1><p class="muted">لا توجد أسئلة في هذا الاختيار بعد. جرّب مادة أو مهارة أخرى.</p><button class="btn" id="exitTraining">عودة للاختبارات</button></section>`;$('#exitTraining').onclick=()=>{training=null;render();};return;}
+    app.innerHTML=`<section class="card"><h1>انتهى التدريب</h1><p>نتيجتك في هذه الجولة: ${training.correct} إجابة صحيحة.</p><button class="btn" id="exitTraining">عودة للاختبارات</button></section>`;
+    $('#exitTraining').onclick=()=>{training=null;render();};return;}
+  app.innerHTML=`<section class="card"><h1 class="sr-only">سؤال تدريبي</h1><div class="row spread"><span class="pill">${q.exam==='tahsili'?Core.TAHSILI_SUBJECTS[q.subject].name+' • '+esc(q.topic):(q.type==='gulf-training'?(GULF.subjects[q.subject]?.name||q.subject)+' • '+esc(q.topic):Core.SKILLS[q.skill].name)}</span><span class="muted">سؤال ${training.index+1} من ${training.pool.length}</span></div>
+  ${questionHtml(q,training.selected,training.checked)}
+  <div id="feedback" style="margin-top:14px">${training.checked?feedbackHtml(q,training.selected):''}</div>
+  <div class="row" style="margin-top:16px">
+    ${training.checked?'<button class="btn" id="nextQ">السؤال التالي</button>':'<button class="btn" id="checkQ">تحقق</button>'}
+    <button class="btn secondary" id="exitTraining">إنهاء التدريب</button></div></section>`;
+  app.querySelectorAll('[data-option]').forEach(b=>b.onclick=()=>{training.selected=Number(b.dataset.option);render();});
+  const check=$('#checkQ'); if(check)check.onclick=()=>{
+    if(training.selected==null)return toast('اختر إجابة أولًا.');
+    if(state.trainingDay!==today()){state.trainingDay=today();state.trainingCount=0;}
+    if(!isPremium()&&state.trainingCount>=10)return toast('وصلت لحد التدريب المجاني اليومي.');
+    training.checked=true; const ok=training.selected===q.answer; if(ok)training.correct++;
+    state.trainingCount++; recordAnswer(q,ok); render();
+  };
+  const next=$('#nextQ'); if(next)next.onclick=()=>{
+    if(!isPremium()&&state.trainingCount>=10){training=null;toast('انتهى حد التدريب المجاني اليومي.');render();return;}
+    training.index++;training.selected=null;training.checked=false;render();
+  };
+  $('#exitTraining').onclick=()=>{training=null;render();};
+}
+function feedbackHtml(q,selected){
+  const ok=selected===q.answer;
+  return `<div class="alert feedback ${ok?'ok':'bad'}" role="status"><strong>${ok?'إجابة صحيحة ✓':'إجابة غير صحيحة'}</strong><br>الإجابة الصحيحة: ${esc(q.options[q.answer])}${isPremium()?`<br>${esc(q.explanation)}`:'<br><span class="muted">الشرح التفصيلي متاح في البريميوم.</span>'}</div>`;
+}
+function startSimTimer(){
+  clearInterval(simTimer);
+  simTimer=setInterval(()=>{
+    if(!simulation||simulation.finished){clearInterval(simTimer);return;}
+    if(Date.now()>=simulation.deadline){advanceSection(true);}
+    else if(view==='qudrat'){const el=$('#simClock'); if(el)el.textContent=clockText(simulation.deadline-Date.now());}
+  },500);
+}
+function clockText(ms){const s=Math.max(0,Math.ceil(ms/1000));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
+function advanceSection(auto){
+  if(!simulation)return;
+  if(simulation.section>=4){finishSimulation();}
+  else{simulation.section++;simulation.index=0;simulation.deadline=Date.now()+25*60000;if(auto)toast('انتهى وقت القسم، وانتقلت للقسم التالي.');}
+  render();
+}
+function finishSimulation(){
+  simulation.finished=true;clearInterval(simTimer);
+  simulation.result=simulation.sections.flat().map(q=>({q,selected:simulation.answers[q.id],correct:simulation.answers[q.id]===q.answer}));
+  simulation.result.forEach(r=>{if(r.selected!=null)recordAnswer(r.q,r.correct);});
+}
+function renderSimulation(app){
+  if(simulation.finished){
+    const score=simulation.result.filter(r=>r.correct).length;
+    const bySkill={}; simulation.result.forEach(r=>{bySkill[r.q.skill]=bySkill[r.q.skill]||{c:0,t:0};bySkill[r.q.skill].t++;if(r.correct)bySkill[r.q.skill].c++;});
+    app.innerHTML=`<section class="card"><h1>نتيجة المحاكاة</h1><p class="price">${score} / 120</p>
+    ${Object.entries(bySkill).map(([id,s])=>`<div class="row spread"><span>${Core.SKILLS[id].name}</span><strong>${s.c}/${s.t}</strong></div><div class="progress" aria-hidden="true"><i style="width:${Math.round(s.c/s.t*100)}%"></i></div>`).join('')}
+    ${isPremium()?'<h2>مراجعة الأخطاء</h2>'+simulation.result.filter(r=>!r.correct).slice(0,15).map(r=>`<div class="task"><div><strong>${esc(r.q.text)}</strong><div class="muted">الصحيحة: ${esc(r.q.options[r.q.answer])} — ${esc(r.q.explanation)}</div></div></div>`).join(''):'<p class="muted">مراجعة شرح الأخطاء متاحة في البريميوم.</p>'}
+    <button class="btn" id="exitSim">عودة للقدرات</button></section>`;
+    $('#exitSim').onclick=()=>{simulation=null;render();};return;
+  }
+  const section=simulation.sections[simulation.section]; const q=section[simulation.index];
+  const answered=section.filter(x=>simulation.answers[x.id]!=null).length;
+  app.innerHTML=`<section class="card"><h1 class="sr-only">محاكاة القدرات</h1><div class="row spread"><span class="pill">القسم ${simulation.section+1} من 5</span><strong id="simClock" dir="ltr" role="timer" aria-label="الوقت المتبقي في القسم">${clockText(simulation.deadline-Date.now())}</strong><span class="muted">أجبت ${answered}/24</span></div>
+  <div class="progress" aria-hidden="true" style="margin:12px 0"><i style="width:${answered/24*100}%"></i></div>
+  <p class="muted small">سؤال ${simulation.index+1} من 24 • ${Core.SKILLS[q.skill].name}. يمكنك التنقل داخل هذا القسم فقط؛ بعد إنهائه لا يمكن الرجوع إليه.</p>
+  ${questionHtml(q,simulation.answers[q.id]??null,false)}
+  <div class="row spread" style="margin-top:16px"><button class="btn secondary" id="prevSim" ${simulation.index===0?'disabled':''}>السابق</button>
+  <button class="btn secondary" id="nextSim" ${simulation.index===23?'disabled':''}>التالي</button>
+  <button class="btn gold" id="submitSection">${simulation.section===4?'إنهاء المحاكاة':'إنهاء القسم والانتقال'}</button></div></section>`;
+  app.querySelectorAll('[data-option]').forEach(b=>b.onclick=()=>{simulation.answers[q.id]=Number(b.dataset.option);render();});
+  $('#prevSim').onclick=()=>{simulation.index--;render();};
+  $('#nextSim').onclick=()=>{simulation.index++;render();};
+  $('#submitSection').onclick=()=>{if(confirm('بعد إنهاء القسم لن تستطيع الرجوع إليه. هل أنت متأكد؟'))advanceSection(false);};
+}
+
+
+function gulfHtml(){
+  const meta=GULF.meta[state.countryId]||{examName:'تدريب '+country().name,note:''};
+  const pool=GULF.questions.filter(q=>q.country===state.countryId);
+  return `<section class="card" style="margin-top:14px"><h2>${country().flag} ${esc(meta.examName)}</h2>
+  <p class="muted">بنك بداية أصلي: ${pool.length} سؤالًا بشرح، مصنفًا بالمادة والموضوع بهيكل موحد (دولة/امتحان/مادة/موضوع).</p>
+  <p class="alert" style="margin:10px 0">${esc(meta.note)} لا يدّعي هذا المحتوى مطابقة منهج رسمي أو اختبار قبول بعينه.</p>
+  <label class="field">المادة<select class="input" id="gulfSubject"><option value="">كل المواد</option>
+  ${Object.entries(GULF.subjects).map(([id,sub])=>`<option value="${id}">${sub.icon} ${sub.name} (${pool.filter(q=>q.subject===id).length})</option>`).join('')}</select></label>
+  <button class="btn" id="startGulf">بدء تدريب ${country().name}</button>
+  <p class="muted small">${isPremium()?'تدريب غير محدود مع شرح كل إجابة.':`المجاني: 10 أسئلة تدريب يوميًا مشتركة. أجبت اليوم عن ${state.trainingDay===today()?state.trainingCount:0}. الشرح الكامل للبريميوم.`}</p></section>`;
+}
+
+/* منهج الثانوية السعودي */
+function renderCurriculum(app){
+  if(!CURRICULUM||!CURRICULUM.grades?.length){app.innerHTML='<section class="card"><h1>منهج الثانوية</h1><p class="muted">بيانات المنهج غير متاحة الآن. أعد فتح التطبيق أو تحقق من الاتصال ثم حاول مجددًا.</p><button class="btn" data-go="qudrat">عودة للاختبارات</button></section>';return;}
+  const grade=CURRICULUM.grades.find(g=>g.id===state.curriculumGrade)||CURRICULUM.grades[0];
+  const track=grade.tracks.find(t=>t.id===state.curriculumTrack)||grade.tracks[0];
+  app.innerHTML=`
+  <section class="hero country-hero"><div class="hero-motif" aria-hidden="true">🎓</div><h1>🎓 منهج الثانوية — السعودية</h1>
+  <p>${esc(CURRICULUM.note)}</p></section>
+  <section class="card" style="margin-top:14px"><div class="row">
+    <label class="field" style="flex:1">الصف<select class="input" id="currGrade">${CURRICULUM.grades.map(g=>`<option value="${g.id}" ${g.id===grade.id?'selected':''}>${g.name}</option>`).join('')}</select></label>
+    <label class="field" style="flex:1">المسار<select class="input" id="currTrack">${grade.tracks.map(t=>`<option value="${t.id}" ${t.id===track.id?'selected':''}>${t.name}</option>`).join('')}</select></label>
+  </div>
+  <p class="muted">${grade.name} • ${track.name} • ${track.subjects.length} مواد. زر «إضافة خطة المادة» يضيف مهام الدروس وبطاقاتها إلى المنظم والبطاقات دون تكرار.</p></section>
+  <div class="grid">
+  ${track.subjects.map(sub=>`<section class="card"><h2>${sub.icon} ${esc(sub.name)}</h2>
+    ${sub.units.map(u=>`<h3>${esc(u.name)}</h3>${u.lessons.map(l=>`<div class="task"><div style="flex:1"><strong>${esc(l.title)}</strong><div class="muted small">${esc(l.goal)}</div></div></div>`).join('')}`).join('')}
+    <button class="btn" data-add-plan="${sub.id}">إضافة خطة ${esc(sub.name)} للمنظم</button></section>`).join('')}
+  </div>`;
+  $('#currGrade').onchange=e=>{state.curriculumGrade=e.target.value;save();render();};
+  $('#currTrack').onchange=e=>{state.curriculumTrack=e.target.value;save();render();};
+  app.querySelectorAll('[data-add-plan]').forEach(b=>b.onclick=()=>{
+    const sub=track.subjects.find(x=>x.id===b.dataset.addPlan);let added=0;
+    sub.units.forEach(u=>u.lessons.forEach(l=>{
+      l.tasks.forEach((title,i)=>{
+        const sourceId=`${grade.id}-${track.id}-${l.id}-${i}`;
+        if(!state.tasks.some(t=>t.sourceId===sourceId)){state.tasks.push({id:uid(),sourceId,title,subject:sub.name,time:'16:00',done:false,date:today()});added++;}
+      });
+      const cardSource=`${grade.id}-${track.id}-${l.id}-card`;
+      if(!state.cards.some(c=>c.sourceId===cardSource))state.cards.push({id:uid(),sourceId:cardSource,front:l.card.front,back:l.card.back});
+    }));
+    save();toast(added?`أُضيفت ${added} مهمة من خطة ${sub.name} إلى المنظم.`:'خطة هذه المادة مضافة من قبل.');
+  });
+}
+
+/* حساب ومزامنة اختيارية عبر خادم جدولي */
+function apiUrl(path){return String(state.apiBase||'').replace(/\/$/,'')+path;}
+async function apiCall(path,options={}){
+  if(!state.apiBase)throw new Error('اضبط عنوان الخادم أولًا.');
+  if(!navigator.onLine)throw new Error('أنت غير متصل بالإنترنت. تحقق من الاتصال ثم حاول مجددًا.');
+  let res;
+  try{res=await fetch(apiUrl(path),{...options,headers:{'Content-Type':'application/json',
+    ...(state.apiToken?{Authorization:'Bearer '+state.apiToken}:{}),...(options.headers||{})}});}
+  catch(e){throw new Error('تعذر الوصول إلى الخادم. تحقق من عنوان الخادم والاتصال ثم حاول مجددًا.');}
+  const json=await res.json().catch(()=>({}));
+  if(!res.ok)throw new Error(json.error||('خطأ خادم '+res.status));
+  return json;
+}
+function exportableState(){const copy={...state};delete copy.apiToken;delete copy.codes;return copy;}
+
+/* التركيز */
+function renderFocus(app){
+  app.innerHTML=`<section class="card"><h1>⏱️ مؤقّت التركيز</h1>
+  <div class="timer" id="focusClock" dir="ltr" role="timer" aria-label="الوقت المتبقي لجلسة التركيز">${clockText(focus.seconds*1000)}</div>
+  <div class="progress" aria-hidden="true"><i id="focusBar" style="width:${(1-focus.seconds/focus.total)*100}%"></i></div>
+  <div class="row" style="justify-content:center;margin-top:18px">
+    ${[15,25,45,60].map(m=>`<button type="button" class="btn ${focus.total===m*60?'':'secondary'}" data-min="${m}" aria-pressed="${focus.total===m*60}">${m} دقيقة</button>`).join('')}
+  </div>
+  <div class="row" style="justify-content:center;margin-top:14px">
+    <button class="btn" id="focusToggle">${focus.running?'إيقاف مؤقت':'ابدأ'}</button>
+    <button class="btn secondary" id="focusReset">إعادة</button></div>
+  <p class="muted" style="text-align:center">جلسات مكتملة: ${state.focusSessions}. أبعد الهاتف وركّز على مهمة واحدة.</p></section>`;
+  app.querySelectorAll('[data-min]').forEach(b=>b.onclick=()=>{stopFocus();focus.total=focus.seconds=Number(b.dataset.min)*60;render();});
+  $('#focusToggle').onclick=()=>focus.running?stopFocus(true):startFocus();
+  $('#focusReset').onclick=()=>{stopFocus();focus.seconds=focus.total;render();};
+}
+function startFocus(){
+  focus.running=true;clearInterval(timer);
+  timer=setInterval(()=>{focus.seconds--;const el=$('#focusClock'),bar=$('#focusBar');
+    if(el)el.textContent=clockText(focus.seconds*1000); if(bar)bar.style.width=(1-focus.seconds/focus.total)*100+'%';
+    if(focus.seconds<=0){stopFocus();focus.seconds=focus.total;state.focusSessions++;save();toast('أحسنت! اكتملت جلسة التركيز. خذ استراحة قصيرة.');if(view==='focus')render();}
+  },1000); render();
+}
+function stopFocus(rerender){focus.running=false;clearInterval(timer);if(rerender)render();}
+
+/* البطاقات */
+function renderCards(app){
+  if(!state.cards.length){app.innerHTML=`<section class="card"><h1>🃏 البطاقات التعليمية</h1><p class="muted">لا بطاقات بعد. أضف أول بطاقة من النموذج أسفل الصفحة.</p></section>`+cardFormHtml();bindCardForm();return;}
+  state.cardIndex=Math.min(Math.max(state.cardIndex,0),state.cards.length-1);
+  const card=state.cards[state.cardIndex];
+  app.innerHTML=`<section class="card"><div class="row spread"><h1>🃏 البطاقات التعليمية</h1><span class="pill">${state.cardIndex+1} / ${state.cards.length}</span></div>
+  <button type="button" class="card flashcard" id="flashcard" aria-pressed="${state.cardFlipped}" aria-label="${state.cardFlipped?'ظهر':'وجه'} البطاقة: ${esc(state.cardFlipped?card.back:card.front)}. اضغط لقلبها">${esc(state.cardFlipped?card.back:card.front)}<small class="muted">اضغط لقلب البطاقة (${state.cardFlipped?'الظهر':'الوجه'})</small></button>
+  <div class="row spread" style="margin-top:14px"><button type="button" class="btn secondary" id="prevCard">السابقة</button><button type="button" class="btn secondary" id="deleteCard" aria-label="حذف هذه البطاقة">حذف</button><button type="button" class="btn" id="nextCard">التالية</button></div></section>`+cardFormHtml();
+  const flip=()=>{state.cardFlipped=!state.cardFlipped;save();render();};
+  $('#flashcard').onclick=flip;
+  $('#prevCard').onclick=()=>{state.cardIndex=(state.cardIndex-1+state.cards.length)%state.cards.length;state.cardFlipped=false;save();render();};
+  $('#nextCard').onclick=()=>{state.cardIndex=(state.cardIndex+1)%state.cards.length;state.cardFlipped=false;save();render();};
+  $('#deleteCard').onclick=()=>{state.cards.splice(state.cardIndex,1);state.cardIndex=0;state.cardFlipped=false;save();render();};
+  bindCardForm();
+}
+
+function cardFormHtml(){return `<section class="card" style="margin-top:14px"><h2>إضافة بطاقة</h2><form id="cardForm">
+  <label class="field">الوجه<input class="input" name="front" required maxlength="160"></label>
+  <label class="field">الظهر<textarea class="input" name="back" required maxlength="300"></textarea></label>
+  <button class="btn">إضافة بطاقة</button></form></section>`;}
+function bindCardForm(){$('#cardForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);state.cards.push({id:uid(),front:f.get('front'),back:f.get('back')});state.cardIndex=state.cards.length-1;state.cardFlipped=false;save();render();toast('أُضيفت البطاقة.');};}
+
+/* البريميوم والأكواد والدفع التجريبي */
+function renderPremium(app){
+  const c=country();
+  app.innerHTML=`
+  <section class="hero"><h1>★ جدولي Plus بريميوم</h1><p>الأسعار لدولة ${c.name} ${c.flag} بعملتها المحلية. ${isPremium()?`اشتراكك مفعّل حتى ${fmtDate(state.premiumUntil)}.`:'المجاني لا يفقد المنظم؛ البريميوم يضيف مزايا جديدة.'}</p></section>
+  <div class="grid">
+    ${Object.values(Core.PLANS).map(p=>`<section class="card"><h2>${p.name}</h2><div class="price">${Core.priceLabel(c.id,p.id)}</div><p class="muted">${p.days} يومًا من مزايا البريميوم</p>
+      ${DEMO_MODE?`<button class="btn gold" data-demo-pay="${p.id}">محاكاة دفع تجريبية — تفعيل فوري</button>`:'<button class="btn gold" disabled>الدفع الإلكتروني غير مفعّل بعد</button><p class="muted small">فعّل بكود اشتراك من صفحة الاسترداد أسفل الصفحة.</p>'}</section>`).join('')}
+  </div>
+  <section class="card" style="margin-top:14px"><h2>المجاني مقابل البريميوم</h2>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="جدول مقارنة المجاني والبريميوم"><table class="table"><thead><tr><th scope="col">الميزة</th><th scope="col">مجاني</th><th scope="col">بريميوم</th></tr></thead><tbody>
+    ${[['المنظم والمهام والدروس','كامل','كامل'],['مؤقّت التركيز والبطاقات والصلاة','✓','✓'],['تدريب القدرات والتحصيلي','10 يوميًا مجملًا','غير محدود'],['المحاكاة','واحدة','غير محدودة'],['شرح كل إجابة','—','✓'],['غلطاتي الدائمة','—','✓'],['تقدم كل مهارة','—','✓'],['مساعد الشرح','—','✓'],['الثيمات والشارة الذهبية','—','✓']]
+      .map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}
+    </tbody></table></div>
+    <p class="alert" style="margin:14px 0 0">${DEMO_MODE?'وضع تطوير محلي: زر الدفع محاكاة تجريبية داخل الجهاز فقط؛ لا يخصم مالًا ولا يتصل ببوابة دفع.':'وضع إنتاج: لا توجد محاكاة دفع أو توليد أكواد داخل التطبيق. التفعيل بكود صادر من لوحة المالك/الخادم، والدفع الحقيقي يُربط ببوابة المالك وWebhook موقّع.'}</p>
+    <div id="demoResult"></div></section>
+
+  <div class="grid">
+    <section class="card"><h2>استرداد كود اشتراك</h2>
+      <form id="redeemForm"><label class="field">الكود<input class="input code" name="code" required placeholder="JG-SA M-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" dir="ltr"></label>
+      <button class="btn">تفعيل الكود</button></form><p class="muted small">الكود مرتبط بالدولة والمدة وعدد مرات الاستخدام.</p></section>
+    <section class="card"><h2>حالة اشتراكك</h2>
+      ${isPremium()?`<p>★ بريميوم مفعّل حتى <strong>${fmtDate(state.premiumUntil)}</strong> (${Core.daysLeft(state.premiumUntil)} يوم متبقٍ).</p>`:'<p class="muted">أنت على الخطة المجانية.</p>'}
+      ${state.orders.length?'<h3>عمليات تجريبية</h3>'+state.orders.slice(-5).reverse().map(o=>`<div class="task"><div>${Core.PLANS[o.planId].name} — ${esc(o.price)}<div class="code">${esc(o.code)}</div><small class="muted">${fmtDate(o.at)} • تجريبي</small></div></div>`).join(''):''}
+    </section>
+  </div>`;
+  app.querySelectorAll('[data-demo-pay]').forEach(b=>b.onclick=()=>{
+    const planId=b.dataset.demoPay; const code=Core.makeCode(state.countryId,planId);
+    state.codes.push({code,countryId:state.countryId,planId,usesLeft:1,createdAt:Date.now(),source:'demo-payment'});
+    const res=Core.redeemCode(state.codes,code,state.countryId);
+    if(res.ok){state.premiumUntil=Math.max(Date.now(),state.premiumUntil)+Core.PLANS[planId].days*86400000;
+      state.orders.push({id:uid(),planId,price:Core.priceLabel(state.countryId,planId),code,at:Date.now(),demo:true});save();render();
+      toast('تم التفعيل التجريبي فورًا وتوليد كود الاشتراك.');
+    }
+  });
+  $('#redeemForm').onsubmit=async e=>{e.preventDefault();const code=new FormData(e.target).get('code');
+    if(state.apiBase){
+      try{const r=await apiCall('/api/codes/redeem',{method:'POST',body:JSON.stringify({code,countryId:state.countryId})});
+        state.premiumUntil=r.premiumUntil||Math.max(Date.now(),state.premiumUntil)+r.days*86400000;save();render();toast('تم تفعيل البريميوم من الخادم.');return;
+      }catch(err){return toast(err.message);}
+    }
+    if(!DEMO_MODE)return toast('استرداد الأكواد يحتاج ضبط عنوان خادم جدولي في الإعدادات؛ أكواد الإنتاج تصدر من لوحة المالك.');
+    const res=Core.redeemCode(state.codes,code,state.countryId);
+    if(!res.ok)return toast(res.error);
+    state.premiumUntil=Math.max(Date.now(),state.premiumUntil)+res.plan.days*86400000;save();render();toast('تم تفعيل البريميوم بنجاح.');
+  };
+}
+
+/* الإعدادات والمزامنة والإدارة المحلية */
+function renderSettings(app){
+  app.innerHTML=`<h1 class="sr-only">الإعدادات</h1><div class="grid">
+  <section class="card"><h2>🌍 الدولة</h2>
+    <label class="field">دولتك<select class="input" id="countrySelect">${Core.COUNTRIES.map(c=>`<option value="${c.id}" ${c.id===state.countryId?'selected':''}>${c.flag} ${c.name} — ${Core.priceLabel(c.id,'monthly')} شهريًا</option>`).join('')}</select></label>
+    <label class="field">المدينة لمواقيت الصلاة<select class="input" id="settingsCitySelect">${country().cities.map(ct=>`<option value="${ct.id}" ${ct.id===city().id?'selected':''}>${ct.name}</option>`).join('')}</select></label><p class="muted">يتغير مظهر الدولة وسعر البريميوم والمدينة ومواقيت الصلاة فورًا، وتُحفظ مدينة كل دولة على حدة. لكل دولة تدريب بداية خاص بها، والقدرات والتحصيلي ومنهج الثانوية سعودية البداية.</p></section>
+
+  <section class="card"><h2>🎨 المظهر</h2>
+    <div class="row">${[['light','فاتح'],['night','ليلي'],['sand','رملي']].map(t=>`<button type="button" class="btn ${state.theme===t[0]?'':'secondary'}" data-theme="${t[0]}" aria-pressed="${state.theme===t[0]}" ${!isPremium()&&t[0]!=='light'?'disabled title="للبريميوم"':''}>${t[1]}${!isPremium()&&t[0]!=='light'?' ★':''}</button>`).join('')}</div>
+    <p class="muted small">الثيمات الإضافية للبريميوم.</p></section>
+
+  <section class="card"><h2>🔄 المزامنة المحلية</h2>
+    <p class="muted">صدّر بياناتك ملفًا أو كودًا وانقلها لجهاز آخر، أو فعّل الحساب والمزامنة السحابية من البطاقة التالية عند ضبط خادم.</p>
+    <div class="row"><button class="btn" id="exportBtn">تصدير ملف</button><label class="btn secondary">استيراد ملف<input type="file" id="importFile" class="sr-only" accept="application/json,.json" aria-label="اختيار ملف استيراد JSON"></label></div>
+    <label class="field">كود المزامنة<textarea class="input code" id="syncCode" rows="4" dir="ltr" spellcheck="false" placeholder="الصق كودًا هنا للاستيراد"></textarea></label>
+    <div class="row"><button class="btn secondary" id="copySync">نسخ كودي</button><button class="btn secondary" id="importSync">استيراد الكود</button></div></section>
+
+  <section class="card"><h2>👤 الحساب والمزامنة السحابية (اختياري)</h2>
+    <p class="muted small">من غير عنوان خادم يبقى التطبيق محليًا بالكامل. عند ضبط خادم جدولي يمكنك إنشاء حساب ومزامنة بياناتك وتفعيل أكواد الخادم.</p>
+    <label class="field">عنوان الخادم API<input class="input code" id="apiBase" type="url" inputmode="url" autocomplete="off" spellcheck="false" dir="ltr" placeholder="https://api.example.com" value="${esc(state.apiBase||'')}"></label>
+    <button class="btn secondary" id="saveApiBase">حفظ عنوان الخادم</button>
+    ${state.account?`<p style="margin-top:12px">مسجل كـ <strong>${esc(state.account.email)}</strong>${state.syncUpdatedAt?' • آخر مزامنة: '+fmtDate(state.syncUpdatedAt):''}</p>
+    <p class="muted small">حالة البريد: ${state.account.emailVerified?'✅ موثق':'⚠️ غير موثق بعد — اطلب رمز تحقق صالحًا 24 ساعة. في الإنتاج يصل بالبريد بعد ربط مزود بريد ونطاق موثق (SPF/DKIM/DMARC)؛ ويمكن للمالك إصداره يدويًا من لوحته.'}</p>
+    <div class="row"><button class="btn" id="syncPush">رفع بياناتي للخادم</button><button class="btn secondary" id="syncPull">تنزيل من الخادم</button><button class="btn secondary" id="logoutBtn">تسجيل الخروج</button></div>
+    ${state.account.emailVerified?'':`<div class="row" style="margin-top:10px"><button class="btn secondary" id="verifyRequestBtn">طلب رمز تحقق البريد</button></div>
+    <form id="verifyConfirmForm"><label class="field">رمز تحقق البريد<input class="input code" name="token" required autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" dir="ltr"></label>
+    <button class="btn">توثيق البريد</button><p id="verifyOut" class="muted small" role="status"></p></form>`}
+    <hr><h3>خصوصية الحساب</h3>
+    <div class="row"><button class="btn secondary" id="exportAccountBtn">تصدير بيانات حسابي من الخادم</button></div>
+    <form id="revokeSessionsForm"><label class="field">كلمة المرور لإلغاء كل الجلسات<input class="input" name="password" type="password" required autocomplete="current-password"></label>
+    <button class="btn secondary">إلغاء كل الجلسات</button></form>
+    <form id="deleteAccountForm"><label class="field">كلمة المرور لحذف الحساب<input class="input" name="password" type="password" required autocomplete="current-password"></label>
+    <label class="field">اكتب «حذف حسابي» للتأكيد<input class="input" name="confirm" required autocomplete="off"></label>
+    <button class="btn danger">حذف حسابي نهائيًا</button>
+    <p class="muted small">يحذف الحساب وبيانات المزامنة والجلسات من الخادم، وتُخفى هوية الطلبات المالية. لا يحذف بيانات هذا الجهاز المحلية؛ احذفها من بطاقة بيانات التطبيق إن أردت.</p></form>`
+    :`<form id="authForm"><label class="field">البريد الإلكتروني<input class="input" name="email" type="email" required autocomplete="email"></label>
+    <label class="field">كلمة المرور<input class="input" name="password" type="password" required minlength="8" autocomplete="current-password"></label>
+    <div class="row"><button class="btn" name="mode" value="login">تسجيل الدخول</button><button class="btn secondary" name="mode" value="register">إنشاء حساب</button></div></form>`}
+    <hr><h3>استعادة كلمة المرور</h3>
+    <p class="muted small">اطلب رمزًا صالحًا 30 دقيقة، ثم أدخله مع كلمة مرور جديدة. في الإنتاج يصل الرمز بالبريد بعد ربط مزود بريد؛ ويمكن للمالك إصداره يدويًا من لوحته.</p>
+    <form id="resetRequestForm"><label class="field">البريد الإلكتروني<input class="input" name="email" type="email" required autocomplete="email"></label>
+    <button class="btn secondary">طلب رمز الاستعادة</button><p id="resetRequestOut" class="muted small" role="status"></p></form>
+    <form id="resetConfirmForm"><label class="field">البريد الإلكتروني<input class="input" name="email" type="email" required autocomplete="email"></label>
+    <label class="field">رمز الاستعادة<input class="input code" name="token" required autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" dir="ltr"></label>
+    <label class="field">كلمة المرور الجديدة<input class="input" name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+    <button class="btn">تغيير كلمة المرور</button></form>
+    <p class="muted small">لا يُصدَّر رمز الجلسة في ملف/كود المزامنة المحلي.</p></section>
+
+  <section class="card"><h2>🛠️ إدارة الاشتراكات</h2>
+    <p class="muted">توليد الأكواد وإدارة المشتركين خارج التطبيق العام في لوحة المالك المنفصلة على الخادم، ولا تُحفظ مفاتيح المالك هنا.</p>
+    <p class="muted small">${DEMO_MODE?'وضع تطوير محلي: محاكاة الدفع موسومة تجريبية وتعمل على هذا الجهاز فقط.':'وضع إنتاج: لا توليد أكواد ولا محاكاة دفع داخل التطبيق.'}</p></section>
+
+  <section class="card"><h2>🔐 الخصوصية والشروط</h2>
+    <p class="alert" style="margin-top:0">مسودة تحتاج مراجعة قانونية قبل الإطلاق التجاري؛ ليست سياسة نهائية.</p>
+    <details><summary><strong>سياسة الخصوصية (مسودة)</strong></summary>
+    <p class="muted small">الوضع الافتراضي محلي: تُحفظ المهام والبطاقات والتقدم على جهازك ولا تُرسل لخادم جدولي إلا إذا ضبطت عنوان خادم وأنشأت حسابًا ورفعت المزامنة. عند إنشاء حساب يحفظ الخادم بريدك واسمك الاختياري ودولتك وبصمة كلمة المرور وحالة البريميوم وبيانات المزامنة التي ترفعها وطلبات الاشتراك. لا تُحفظ أكواد الاشتراك أو رموز الجلسات/الاستعادة/التحقق بصورتها الكاملة، بل ببصمات. يمكنك تصدير بيانات حسابك وحذف حسابك من هذه الصفحة. مواقيت الصلاة عند الاتصال تُجلب من خدمة Aladhan باسم المدينة والدولة. قبل الإطلاق يجب تحديد جهة التحكم ووسيلة التواصل ومدة الاحتفاظ ومزودي الاستضافة/البريد/الدفع وحقوق المستخدم حسب دول الإطلاق.</p></details>
+    <details><summary><strong>شروط الاستخدام (مسودة)</strong></summary>
+    <p class="muted small">جدولي Plus أداة تنظيم وتدريب؛ المحتوى بنوك بداية أصلية لا يدّعي مطابقة منهج أو اختبار رسمي، ويجب مراجعته مع معلمك/مدرستك. مواقيت الصلاة تقريبية عند الحساب المحلي ويجب التحقق من تقويم مدينتك. البريميوم يُفعّل بكود خادم أو Webhook دفع موقّع فقط، ولا يُفعّل من صفحة نجاح متصفح وحدها. قبل البيع يجب إكمال سياسة الاسترجاع والإلغاء والضرائب والفواتير وحدود المسؤولية وقانون دولة البيع بمراجعة قانونية ومحاسبية.</p></details></section>
+
+  <section class="card"><h2>بيانات التطبيق</h2>
+    <p class="muted">نسخة ويب/PWA خفيفة تعمل دون مكتبات خارجية وتحفظ البيانات على الجهاز.</p>
+    <button class="btn danger" id="resetBtn">حذف كل البيانات المحلية</button></section>
+  </div>`;
+  $('#saveApiBase').onclick=()=>{state.apiBase=$('#apiBase').value.trim();save();toast(state.apiBase?'تم حفظ عنوان الخادم.':'وضع محلي من غير خادم.');render();};
+  $('#resetRequestForm').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);
+    try{const r=await apiCall('/api/auth/password-reset/request',{method:'POST',body:JSON.stringify({email:f.get('email')})});
+      $('#resetRequestOut').textContent=r.devResetToken?('رمز تطوير محلي: '+r.devResetToken):r.message;
+      toast('تم إرسال طلب الاستعادة.');}catch(err){toast(err.message);}};
+  $('#resetConfirmForm').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);
+    try{await apiCall('/api/auth/password-reset/confirm',{method:'POST',body:JSON.stringify({email:f.get('email'),token:f.get('token'),password:f.get('password')})});
+      state.apiToken='';state.account=null;save();render();toast('تم تغيير كلمة المرور. سجل الدخول من جديد.');}catch(err){toast(err.message);}};
+  const authForm=$('#authForm'); if(authForm)authForm.onsubmit=async e=>{e.preventDefault();
+    const f=new FormData(e.target),mode=e.submitter?.value||'login';
+    try{
+      if(mode==='register')await apiCall('/api/auth/register',{method:'POST',body:JSON.stringify({email:f.get('email'),password:f.get('password'),countryId:state.countryId})});
+      const r=await apiCall('/api/auth/login',{method:'POST',body:JSON.stringify({email:f.get('email'),password:f.get('password')})});
+      state.apiToken=r.token;state.account=r.user;if(r.user.premiumUntil)state.premiumUntil=Math.max(state.premiumUntil,r.user.premiumUntil);
+      save();render();toast('تم تسجيل الدخول.');
+    }catch(err){toast(err.message);}
+  };
+  const logoutBtn=$('#logoutBtn'); if(logoutBtn)logoutBtn.onclick=async()=>{try{await apiCall('/api/auth/logout',{method:'POST',body:'{}'});}catch(e){}
+    state.apiToken='';state.account=null;save();render();toast('تم تسجيل الخروج.');};
+  const verifyRequestBtn=$('#verifyRequestBtn'); if(verifyRequestBtn)verifyRequestBtn.onclick=async()=>{try{
+      const r=await apiCall('/api/auth/email-verification/request',{method:'POST',body:'{}'});
+      const out=$('#verifyOut'); if(out)out.textContent=r.devEmailVerificationToken?('رمز تطوير محلي: '+r.devEmailVerificationToken):r.message;
+      toast(r.message);
+    }catch(err){toast(err.message);}};
+  const verifyConfirmForm=$('#verifyConfirmForm'); if(verifyConfirmForm)verifyConfirmForm.onsubmit=async e=>{e.preventDefault();
+    const f=new FormData(e.target);
+    try{const r=await apiCall('/api/auth/email-verification/confirm',{method:'POST',body:JSON.stringify({token:f.get('token')})});
+      state.account=r.user;save();render();toast('تم توثيق البريد.');
+    }catch(err){toast(err.message);}};
+  const exportAccountBtn=$('#exportAccountBtn'); if(exportAccountBtn)exportAccountBtn.onclick=async()=>{try{
+      const r=await apiCall('/api/me/export');
+      const blob=new Blob([JSON.stringify(r,null,2)],{type:'application/json'});
+      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='jadwaly-gulf-account-export.json';a.click();URL.revokeObjectURL(a.href);
+      toast('تم تصدير بيانات حسابك من الخادم.');
+    }catch(err){toast(err.message);}};
+  const revokeSessionsForm=$('#revokeSessionsForm'); if(revokeSessionsForm)revokeSessionsForm.onsubmit=async e=>{e.preventDefault();
+    const f=new FormData(e.target);
+    try{await apiCall('/api/me/sessions/revoke',{method:'POST',body:JSON.stringify({password:f.get('password')})});
+      state.apiToken='';state.account=null;save();render();toast('أُلغيت كل الجلسات. سجل الدخول من جديد.');
+    }catch(err){toast(err.message);}};
+  const deleteAccountForm=$('#deleteAccountForm'); if(deleteAccountForm)deleteAccountForm.onsubmit=async e=>{e.preventDefault();
+    const f=new FormData(e.target);
+    if(!confirm('سيُحذف حسابك وبيانات مزامنتك من الخادم نهائيًا. هل أنت متأكد؟'))return;
+    try{await apiCall('/api/me/delete',{method:'POST',body:JSON.stringify({password:f.get('password'),confirm:f.get('confirm')})});
+      state.apiToken='';state.account=null;state.syncUpdatedAt=0;save();render();toast('حُذف حسابك من الخادم.');
+    }catch(err){toast(err.message);}};
+  const syncPush=$('#syncPush'); if(syncPush)syncPush.onclick=async()=>{try{
+      const r=await apiCall('/api/sync',{method:'PUT',body:JSON.stringify({data:exportableState(),baseUpdatedAt:state.syncUpdatedAt||0})});
+      state.syncUpdatedAt=r.updatedAt;save();render();toast('تم رفع البيانات إلى الخادم.');
+    }catch(err){toast(err.message+' يمكنك التنزيل أولًا ثم الرفع.');}};
+  const syncPull=$('#syncPull'); if(syncPull)syncPull.onclick=async()=>{try{
+      const r=await apiCall('/api/sync');if(!r.data)return toast('لا بيانات على الخادم بعد.');
+      const token=state.apiToken,base=state.apiBase;importState(r.data);state.apiToken=token;state.apiBase=base;state.syncUpdatedAt=r.updatedAt;save();render();
+    }catch(err){toast(err.message);}};
+  $('#countrySelect').onchange=e=>{state.countryId=e.target.value;state.prayerCache=null;prayerAttempted='';save();applyCountryTheme();render();toast('تم تغيير الدولة إلى '+country().name);};
+  $('#settingsCitySelect').onchange=e=>{state.cityByCountry=state.cityByCountry||{};state.cityByCountry[state.countryId]=e.target.value;state.prayerCache=null;prayerAttempted='';save();render();toast('تم تغيير المدينة إلى '+city().name);};
+  app.querySelectorAll('[data-theme]').forEach(b=>b.onclick=()=>{state.theme=b.dataset.theme;document.body.dataset.theme=state.theme;save();render();});
+  $('#exportBtn').onclick=()=>{
+    const blob=new Blob([JSON.stringify(exportableState(),null,2)],{type:'application/json'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='jadwaly-gulf-backup.json';a.click();URL.revokeObjectURL(a.href);
+  };
+  $('#importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{importState(JSON.parse(await f.text()));}catch(err){toast('ملف الاستيراد غير صالح.');}};
+  $('#copySync').onclick=async()=>{const code=btoa(unescape(encodeURIComponent(JSON.stringify(exportableState()))));$('#syncCode').value=code;
+    try{await navigator.clipboard.writeText(code);toast('تم نسخ كود المزامنة.');}catch(e){toast('انسخ الكود الظاهر يدويًا.');}};
+  $('#importSync').onclick=()=>{try{importState(JSON.parse(decodeURIComponent(escape(atob($('#syncCode').value.trim())))));}catch(e){toast('كود المزامنة غير صالح.');}};
+  $('#resetBtn').onclick=()=>{if(confirm('سيتم حذف كل البيانات المحلية. هل أنت متأكد؟')){localStorage.removeItem(KEY);state=defaults();training=null;simulation=null;renderGate();render();}};
+}
+function importState(data){
+  if(!data||typeof data!=='object'||!Array.isArray(data.tasks))throw new Error('invalid');
+  state=Object.assign(defaults(),data);if(!DEMO_MODE){state.codes=[];state.orders=(state.orders||[]).filter(o=>!o.demo);}document.body.dataset.theme=state.theme;applyCountryTheme();save();renderGate();render();toast('تم استيراد البيانات بنجاح.');
+}
+
+document.addEventListener('DOMContentLoaded',init);
+})();

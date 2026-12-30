@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow">
+  <title>لوحة مالك جدولي Plus — دول الخليج</title>
+  <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">تخطَّ إلى المحتوى</a>
+  <noscript><p class="status error" role="alert" style="padding:16px">لوحة المالك تحتاج تفعيل JavaScript.</p></noscript>
+  <header class="topbar">
+    <div>
+      <h1>لوحة مالك جدولي Plus</h1>
+      <p>دول الخليج — إدارة المستخدمين والطلبات والأكواد</p>
+    </div>
+    <span class="badge">مالك فقط</span>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section class="card warning">
+      <h2>اتصال آمن</h2>
+      <p id="keyHint">أدخل مفتاح المالك ورمز TOTP إن فُعّل لجلستك الحالية فقط. لا تحفظهما اللوحة في المتصفح، ويختفيان عند إغلاق/تحديث الصفحة أو الضغط على «مسح المفتاح». استخدم HTTPS في الإنتاج ولا تشارك المفتاح أو سر TOTP.</p>
+      <form id="connectForm" class="grid-form">
+        <label>عنوان الخادم API
+          <input id="apiBase" class="code" type="url" inputmode="url" autocomplete="off" spellcheck="false" dir="ltr" placeholder="https://api.example.com">
+        </label>
+        <label>مفتاح المالك
+          <input id="adminKey" type="password" autocomplete="off" spellcheck="false" dir="ltr" required placeholder="ADMIN_KEY" aria-describedby="keyHint">
+        </label>
+        <label>رمز التحقق الثنائي TOTP (إن فُعّل على الخادم)
+          <input id="adminTotp" class="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" dir="ltr" placeholder="123456" title="ستة أرقام" aria-describedby="keyHint">
+        </label>
+        <div class="row">
+          <button class="btn" type="submit">اتصال وتحميل البيانات</button>
+          <button class="btn secondary" id="clearKey" type="button">مسح المفتاح</button>
+        </div>
+      </form>
+      <p id="status" class="status" role="status" aria-live="polite">غير متصل. أدخل مفتاح المالك ثم اضغط «اتصال وتحميل البيانات».</p>
+    </section>
+
+    <section class="stats" aria-label="ملخص">
+      <article class="card stat"><span>المستخدمون</span><strong id="statUsers">—</strong></article>
+      <article class="card stat"><span>الطلبات</span><strong id="statOrders">—</strong></article>
+      <article class="card stat"><span>الأكواد</span><strong id="statCodes">—</strong></article>
+      <article class="card stat"><span>بريميوم نشط</span><strong id="statPremium">—</strong></article>
+    </section>
+
+    <div class="grid">
+      <section class="card">
+        <h2>توليد كود اشتراك</h2>
+        <form id="codeForm" class="stack">
+          <label>الدولة
+            <select id="codeCountry" required>
+              <option value="sa">السعودية — ريال</option>
+              <option value="ae">الإمارات — درهم</option>
+              <option value="kw">الكويت — دينار</option>
+              <option value="qa">قطر — ريال</option>
+              <option value="om">عمان — ريال</option>
+              <option value="bh">البحرين — دينار</option>
+            </select>
+          </label>
+          <label>الخطة
+            <select id="codePlan" required>
+              <option value="monthly">شهري — 30 يومًا</option>
+              <option value="quarterly">ثلاثة أشهر — 90 يومًا</option>
+              <option value="yearly">سنوي — 365 يومًا</option>
+            </select>
+          </label>
+          <label>عدد مرات الاستخدام
+            <input id="codeUses" type="number" min="1" max="1000" value="1" required>
+          </label>
+          <label>صلاحية الكود بالأيام (اختياري)
+            <input id="codeExpiryDays" type="number" min="1" max="3650" placeholder="اتركه فارغًا لبلا انتهاء">
+          </label>
+          <button class="btn" type="submit">توليد الكود</button>
+        </form>
+        <div id="generatedCode" class="secret-result" role="status" hidden>
+          <strong>الكود الكامل — يظهر مرة واحدة:</strong>
+          <div class="row"><code id="generatedCodeValue"></code><button class="btn secondary" id="copyCode" type="button">نسخ</button></div>
+          <small>سلّمه للمشتري عبر قناة موثوقة. الخادم يحتفظ ببصمته فقط.</small>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>منح بريميوم / رمز استعادة</h2>
+        <form id="premiumForm" class="stack">
+          <label>المستخدم
+            <select id="premiumUser" required><option value="">حمّل البيانات أولًا</option></select>
+          </label>
+          <label>عدد الأيام
+            <input id="premiumDays" type="number" min="1" max="3650" value="30" required>
+          </label>
+          <div class="row">
+            <button class="btn" type="submit">منح بريميوم</button>
+            <button class="btn secondary" id="resetTokenBtn" type="button">إصدار رمز استعادة كلمة مرور</button>
+          </div>
+        </form>
+        <div id="resetTokenResult" class="secret-result" role="status" hidden>
+          <strong>رمز الاستعادة — يظهر مرة واحدة وصالح 30 دقيقة:</strong>
+          <div class="row"><code id="resetTokenValue"></code><button class="btn secondary" id="copyResetToken" type="button">نسخ</button></div>
+          <small>سلّمه لصاحب الحساب فقط عبر قناة موثوقة.</small>
+        </div>
+        <hr>
+        <h3>النسخ الاحتياطي</h3>
+        <p class="muted">ينشئ نسخة على خادم التطبيق. انسخها دوريًا إلى مكان خارجي مشفر واختبر الاستعادة.</p>
+        <button class="btn secondary" id="backupBtn" type="button">إنشاء نسخة احتياطية الآن</button>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="row spread"><h2>المستخدمون</h2><button class="btn secondary" data-refresh type="button">تحديث</button></div>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="جدول المستخدمون"><table>
+        <thead><tr><th scope="col">البريد</th><th scope="col">الاسم</th><th scope="col">الدولة</th><th scope="col">البريد موثق</th><th scope="col">بريميوم حتى</th><th scope="col">تاريخ التسجيل</th></tr></thead>
+        <tbody id="usersBody"><tr><td colspan="6" class="muted">لا بيانات بعد. اتصل بالخادم لتحميلها.</td></tr></tbody>
+      </table></div>
+    </section>
+
+    <section class="card">
+      <h2>الطلبات</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="جدول الطلبات"><table>
+        <thead><tr><th scope="col">الوقت</th><th scope="col">البريد</th><th scope="col">الدولة/الخطة</th><th scope="col">المبلغ</th><th scope="col">طريقة التفعيل</th></tr></thead>
+        <tbody id="ordersBody"><tr><td colspan="5" class="muted">لا بيانات بعد. اتصل بالخادم لتحميلها.</td></tr></tbody>
+      </table></div>
+    </section>
+
+    <section class="card">
+      <h2>سجل تدقيق المالك</h2>
+      <p class="muted">أفعال حساسة بلا أسرار: لا أكواد كاملة ولا رموز ولا كلمات مرور ولا بريد في السجل، ومعرّفات الهدف مختصرة ببصمة.</p>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="جدول سجل تدقيق المالك"><table>
+        <thead><tr><th scope="col">الوقت</th><th scope="col">الفعل</th><th scope="col">الفاعل</th><th scope="col">الهدف</th><th scope="col">تفاصيل آمنة</th></tr></thead>
+        <tbody id="auditBody"><tr><td colspan="5" class="muted">لا بيانات بعد. اتصل بالخادم لتحميلها.</td></tr></tbody>
+      </table></div>
+    </section>
+
+    <section class="card">
+      <h2>الأكواد (مقنّعة)</h2>
+      <p class="muted">لا تعرض اللوحة الأكواد الكاملة القديمة؛ الخادم يحتفظ ببصماتها فقط.</p>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="جدول الأكواد (مقنّعة)"><table>
+        <thead><tr><th scope="col">التلميح</th><th scope="col">الدولة/الخطة</th><th scope="col">السعر</th><th scope="col">الاستخدام</th><th scope="col">المصدر</th><th scope="col">آخر استخدام</th></tr></thead>
+        <tbody id="codesBody"><tr><td colspan="6" class="muted">لا بيانات بعد. اتصل بالخادم لتحميلها.</td></tr></tbody>
+      </table></div>
+    </section>
+  </main>
+  <script src="admin.js"></script>
+</body>
+</html>

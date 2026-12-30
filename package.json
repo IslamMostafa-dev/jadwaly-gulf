@@ -1,0 +1,14 @@
+{
+  "description": "جدولي Plus — نسخة دول الخليج",
+  "engines": {
+    "node": ">=18"
+  },
+  "name": "jadwaly-gulf",
+  "private": true,
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node tests/core.test.js && node tests/server.test.js",
+    "check": "node --check js/app.js && node --check admin/admin.js && node --check server/server.js && node --check server/storage.js && node --check data/questions.js && node --check data/tahsili.js && node --check data/curriculum.js && node --check data/gulf-exams.js && node --check sw.js"
+  },
+  "version": "0.6.0"
+}

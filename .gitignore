@@ -1,0 +1,9 @@
+server/data.json
+server/data.json.tmp*
+server/data.sqlite
+server/data.sqlite-*
+server/backups/
+.env
+*.env
+!server/.env.example
+node_modules/
