@@ -226,7 +226,14 @@
       cyclesBeforeLong:Math.round(clamp(src.focusSettings?.cyclesBeforeLong??4,2,8)),
       autoStartBreak:!!src.focusSettings?.autoStartBreak
     };
-    return {...src,schemaVersion:2,profileName:cleanText(src.profileName,60),lessons,tasks,subjectPlan,focusHistory,focusSettings,
+    const cards=dedupe((Array.isArray(src.cards)?src.cards:[]).map((c,i)=>normalizeCard(c,i,todayKey)),'card');
+    const exams=dedupe((Array.isArray(src.exams)?src.exams:[]).map((e,i)=>normalizeExam(e,i,todayKey)),'exam');
+    const grades=dedupe((Array.isArray(src.grades)?src.grades:[]).map((g,i)=>normalizeGrade(g,i,todayKey)),'grade');
+    const notes=dedupe((Array.isArray(src.notes)?src.notes:[]).map((n,i)=>normalizeNote(n,i)),'note');
+    const smartSessions=dedupe((Array.isArray(src.smartSessions)?src.smartSessions:[]).map((x,i)=>normalizeSmartSession(x,i,todayKey)),'smart');
+    return {...src,schemaVersion:3,profileName:cleanText(src.profileName,60),lessons,tasks,subjectPlan,focusHistory,focusSettings,
+      cards,exams,grades,notes,smartSessions,smartSettings:normalizeSmartSettings(src.smartSettings,todayKey),
+      printSettings:normalizePrintSettings(src.printSettings,todayKey),
       focusSessions:Math.max(0,Math.round(+src.focusSessions)||0),
       focusMinutesTotal:Math.max(0,Math.round(+src.focusMinutesTotal)||focusHistory.filter(x=>x.mode==='focus').reduce((a,x)=>a+x.minutes,0))};
   }
@@ -323,6 +330,245 @@
       openTasks:(state.tasks||[]).filter(t=>!t.done).length,focusToday,
       conflicts:allLessonConflicts(state.lessons)};
   }
+
+  /* الربع الثاني: منظّم ذكي وامتحانات ودرجات وتقويم وملاحظات وبطاقات متباعدة */
+  function dateDiffDays(fromKey,toKey){
+    const a=parseDateKey(fromKey),b=parseDateKey(toKey);
+    return a&&b?Math.round((b-a)/86400000):0;
+  }
+  function normalizeSmartSettings(raw,todayKey){
+    raw=raw&&typeof raw==='object'?raw:{};
+    let start=parseDateKey(raw.startDate)?raw.startDate:todayKey;
+    let dayStart=timeToMinutes(raw.dayStart)!=null?raw.dayStart:'08:00';
+    let dayEnd=timeToMinutes(raw.dayEnd)!=null?raw.dayEnd:'22:00';
+    if(timeToMinutes(dayEnd)<=timeToMinutes(dayStart)){dayStart='08:00';dayEnd='22:00';}
+    return {startDate:start,durationDays:Math.round(clamp(raw.durationDays??14,1,90)),dayStart,dayEnd,
+      sessionMinutes:Math.round(clamp(raw.sessionMinutes??25,10,180)),
+      breakMinutes:Math.round(clamp(raw.breakMinutes??5,0,60)),
+      seed:Math.max(1,Math.round(+raw.seed)||1)};
+  }
+  function normalizeSmartSession(raw,index,todayKey){
+    raw=raw&&typeof raw==='object'?raw:{};
+    const date=parseDateKey(raw.date)?raw.date:todayKey;
+    const start=timeToMinutes(raw.start)!=null?raw.start:'16:00';
+    const minutes=Math.round(clamp(raw.minutes??25,5,480));
+    let end=timeToMinutes(raw.end)!=null?raw.end:minutesToTime(timeToMinutes(start)+minutes);
+    if(timeToMinutes(end)<=timeToMinutes(start))end=minutesToTime(timeToMinutes(start)+minutes);
+    return {id:cleanText(raw.id,80)||`smart-${index+1}`,kind:raw.kind==='break'?'break':'study',
+      subjectId:cleanText(raw.subjectId,80)||undefined,subject:cleanText(raw.subject,90)||(raw.kind==='break'?'راحة':'مذاكرة'),
+      date,start,end,minutes:Math.max(5,timeToMinutes(end)-timeToMinutes(start)),
+      manual:!!raw.manual,generated:!raw.manual,color:/^#[0-9a-f]{6}$/i.test(raw.color||'')?raw.color:'#0b6e5d',
+      notes:cleanText(raw.notes,240)};
+  }
+  function normalizeExam(raw,index,todayKey){
+    raw=raw&&typeof raw==='object'?raw:{};
+    return {id:cleanText(raw.id,80)||`exam-${index+1}`,subject:cleanText(raw.subject,90)||'مادة',
+      title:cleanText(raw.title,140),date:parseDateKey(raw.date)?raw.date:todayKey,
+      time:timeToMinutes(raw.time)!=null?raw.time:'',
+      type:['quiz','monthly','final','qudrat','tahsili','other'].includes(raw.type)?raw.type:'quiz',
+      notes:cleanText(raw.notes,300),createdAt:Number.isFinite(+raw.createdAt)?+raw.createdAt:null};
+  }
+  function normalizeGrade(raw,index,todayKey){
+    raw=raw&&typeof raw==='object'?raw:{};
+    const max=Number(raw.maxScore??raw.max);const score=Number(raw.score);
+    return {id:cleanText(raw.id,80)||`grade-${index+1}`,subject:cleanText(raw.subject,90)||'مادة',
+      title:cleanText(raw.title,140),date:parseDateKey(raw.date)?raw.date:todayKey,
+      score:Number.isFinite(score)?Math.round(score*100)/100:0,
+      maxScore:Number.isFinite(max)&&max>0?Math.round(max*100)/100:100,
+      notes:cleanText(raw.notes,240)};
+  }
+  function validateGrade(grade){
+    if(!grade||!cleanText(grade.subject))return 'اكتب اسم المادة.';
+    if(!parseDateKey(grade.date))return 'اختر تاريخًا صحيحًا للدرجة.';
+    if(!Number.isFinite(+grade.maxScore)||+grade.maxScore<=0)return 'النهاية العظمى يجب أن تكون أكبر من صفر.';
+    if(!Number.isFinite(+grade.score)||+grade.score<0)return 'الدرجة لا يمكن أن تكون سالبة.';
+    if(+grade.score>+grade.maxScore)return 'الدرجة أكبر من النهاية العظمى.';
+    return '';
+  }
+  function normalizeNote(raw,index){
+    raw=raw&&typeof raw==='object'?raw:{};
+    return {id:cleanText(raw.id,80)||`note-${index+1}`,title:cleanText(raw.title,140)||'ملاحظة',
+      subject:cleanText(raw.subject,90)||'عام',content:cleanText(raw.content,5000),
+      updatedAt:Number.isFinite(+raw.updatedAt)?+raw.updatedAt:Date.now(),
+      createdAt:Number.isFinite(+raw.createdAt)?+raw.createdAt:Date.now()};
+  }
+  function normalizeCard(raw,index,todayKey){
+    raw=raw&&typeof raw==='object'?raw:{};
+    return {id:cleanText(raw.id,80)||`card-${index+1}`,front:cleanText(raw.front,500)||'سؤال',
+      back:cleanText(raw.back,1000)||'إجابة',subject:cleanText(raw.subject,90)||'عام',
+      dueDate:parseDateKey(raw.dueDate)?raw.dueDate:todayKey,
+      intervalDays:Math.max(0,Math.round(+raw.intervalDays)||0),
+      reps:Math.max(0,Math.round(+raw.reps)||0),lapses:Math.max(0,Math.round(+raw.lapses)||0),
+      lastReviewed:parseDateKey(raw.lastReviewed)?raw.lastReviewed:undefined,
+      sourceId:cleanText(raw.sourceId,140)||undefined};
+  }
+  function normalizePrintSettings(raw,todayKey){
+    raw=raw&&typeof raw==='object'?raw:{};
+    return {period:['day','week','month'].includes(raw.period)?raw.period:'week',
+      template:['classic','color','minimal'].includes(raw.template)?raw.template:'color',
+      date:parseDateKey(raw.date)?raw.date:todayKey,
+      title:cleanText(raw.title,100)||'جدول المذاكرة',
+      phrase:cleanText(raw.phrase,160)||'خطوة صغيرة كل يوم تصنع فرقًا كبيرًا.'};
+  }
+  function smartSessionConflicts(candidate,lessons,sessions,ignoreId){
+    const out=[];const day=weekdayOfKey(candidate.date);
+    for(const lesson of lessons||[]){
+      if(!(lesson.days||[]).includes(day))continue;
+      if(timeToMinutes(candidate.start)<timeToMinutes(lesson.end)&&timeToMinutes(lesson.start)<timeToMinutes(candidate.end))
+        out.push({kind:'lesson',item:lesson,label:lesson.subject});
+    }
+    for(const other of sessions||[]){
+      if(other.id===(ignoreId||candidate.id)||other.date!==candidate.date)continue;
+      if(timeToMinutes(candidate.start)<timeToMinutes(other.end)&&timeToMinutes(other.start)<timeToMinutes(candidate.end))
+        out.push({kind:other.kind,item:other,label:other.subject});
+    }
+    return out;
+  }
+  function generateSmartSchedule(subjectPlan,lessons,settings,existingSessions){
+    const cfg=normalizeSmartSettings(settings,settings?.startDate||localDateKey(new Date()));
+    const subjects=(subjectPlan||[]).map(s=>normalizeSubjectPlan(s,0)).map(s=>({...s,priority:subjectPriority(s)}))
+      .sort((a,b)=>b.priority-a.priority);
+    const manual=(existingSessions||[]).filter(x=>x.manual).map((x,i)=>normalizeSmartSession(x,i,cfg.startDate));
+    const occupied={};
+    const addBusy=(date,start,end)=>{(occupied[date]=occupied[date]||[]).push([start,end]);};
+    for(let i=0;i<cfg.durationDays;i++){
+      const date=addDaysKey(cfg.startDate,i),day=weekdayOfKey(date);
+      for(const lesson of lessonsForDay(lessons,day))addBusy(date,timeToMinutes(lesson.start),timeToMinutes(lesson.end));
+    }
+    for(const x of manual)addBusy(x.date,timeToMinutes(x.start),timeToMinutes(x.end));
+    const queue=[];
+    for(const subject of subjects){
+      const desired=Math.max(1,Math.round(subject.weeklySessions*cfg.durationDays/7));
+      for(let occurrence=0;occurrence<desired;occurrence++)queue.push({subject,occurrence,desired});
+    }
+    queue.sort((a,b)=>(a.occurrence/Math.max(1,a.subject.priority))-(b.occurrence/Math.max(1,b.subject.priority))||b.subject.priority-a.subject.priority);
+    const load={};const subjectDay={};const sessions=[];let unplaced=0;
+    const findSlot=(date,minutes,seedOffset)=>{
+      const startLimit=timeToMinutes(cfg.dayStart),endLimit=timeToMinutes(cfg.dayEnd);
+      const busy=(occupied[date]||[]).slice().sort((a,b)=>a[0]-b[0]);
+      const starts=[];
+      for(let t=startLimit;t+minutes<=endLimit;t+=5)starts.push(t);
+      if(!starts.length)return null;
+      const rotated=starts.slice(seedOffset%starts.length).concat(starts.slice(0,seedOffset%starts.length));
+      for(const start of rotated){
+        const end=start+minutes;
+        if(busy.every(([a,b])=>end<=a||start>=b))return start;
+      }
+      return null;
+    };
+    queue.forEach(({subject,occurrence},queueIndex)=>{
+      const dates=Array.from({length:cfg.durationDays},(_,i)=>addDaysKey(cfg.startDate,i));
+      const preferred=dates.filter(date=>!subject.days.length||subject.days.includes(weekdayOfKey(date)));
+      const rest=dates.filter(date=>!preferred.includes(date));
+      const rotate=(arr,n)=>arr.length?arr.slice(n%arr.length).concat(arr.slice(0,n%arr.length)):arr;
+      const ordered=rotate(preferred,cfg.seed+occurrence).concat(rotate(rest,cfg.seed+occurrence))
+        .sort((a,b)=>(load[a]||0)-(load[b]||0));
+      // إعادة ترتيب خفيفة حسب الحمل مع إبقاء التفضيل: جرّب الأقل حملًا أولًا داخل كل مجموعة
+      const score=date=>(subjectDay[subject.id+'|'+date]||0)*1000+(load[date]||0);
+      const candidates=[...preferred.slice().sort((a,b)=>score(a)-score(b)||ordered.indexOf(a)-ordered.indexOf(b)),
+        ...rest.slice().sort((a,b)=>score(a)-score(b)||ordered.indexOf(a)-ordered.indexOf(b))];
+      let placed=null;
+      for(const date of candidates){
+        const offset=Math.floor(((cfg.seed*37)+(queueIndex*17)+(occurrence*29))%120/5);
+        const start=findSlot(date,cfg.sessionMinutes,offset);
+        if(start!=null){placed={date,start};break;}
+      }
+      if(!placed){unplaced++;return;}
+      const end=placed.start+cfg.sessionMinutes;
+      const session=normalizeSmartSession({id:`gen-${cfg.seed}-${queueIndex+1}-${subject.id}`,kind:'study',subjectId:subject.id,
+        subject:subject.name,date:placed.date,start:minutesToTime(placed.start),end:minutesToTime(end),
+        minutes:cfg.sessionMinutes,manual:false,color:subject.color},queueIndex,cfg.startDate);
+      sessions.push(session);addBusy(session.date,placed.start,end);load[session.date]=(load[session.date]||0)+cfg.sessionMinutes;subjectDay[subject.id+'|'+session.date]=(subjectDay[subject.id+'|'+session.date]||0)+1;
+      if(cfg.breakMinutes>0&&end+cfg.breakMinutes<=timeToMinutes(cfg.dayEnd)){
+        const breakStart=end,breakEnd=end+cfg.breakMinutes;
+        const busy=occupied[session.date]||[];
+        if(busy.every(([a,b])=>breakEnd<=a||breakStart>=b)){
+          const br=normalizeSmartSession({id:session.id+'-break',kind:'break',subject:'راحة',date:session.date,
+            start:minutesToTime(breakStart),end:minutesToTime(breakEnd),minutes:cfg.breakMinutes,manual:false,color:'#94a3b8'},queueIndex,cfg.startDate);
+          sessions.push(br);addBusy(br.date,breakStart,breakEnd);
+        }
+      }
+    });
+    sessions.sort((a,b)=>a.date.localeCompare(b.date)||timeToMinutes(a.start)-timeToMinutes(b.start));
+    return {sessions,unplaced,settings:cfg,manualPreserved:manual.length};
+  }
+  function examReviewDates(exam,todayKey){
+    const left=dateDiffDays(todayKey,exam.date);
+    if(left<0)return[];
+    if(left===0)return[todayKey];
+    const count=Math.min(5,Math.max(1,Math.ceil(left/3)));
+    const offsets=new Set();
+    for(let i=0;i<count;i++)offsets.add(Math.min(left-1,Math.round(i*(left-1)/Math.max(1,count-1||1))));
+    if(count===1)offsets.clear(),offsets.add(0);
+    return [...offsets].sort((a,b)=>a-b).map(n=>addDaysKey(todayKey,n));
+  }
+  function gradePercentage(grade){return grade&&grade.maxScore>0?Math.round(grade.score/grade.maxScore*1000)/10:0;}
+  function gradeStats(grades){
+    const valid=(grades||[]).filter(g=>!validateGrade(g)).slice().sort((a,b)=>a.date.localeCompare(b.date));
+    const bySubject={};
+    for(const g of valid){
+      const row=bySubject[g.subject]||(bySubject[g.subject]={subject:g.subject,count:0,totalPct:0,best:0,latest:0,latestDate:''});
+      const pct=gradePercentage(g);row.count++;row.totalPct+=pct;row.best=Math.max(row.best,pct);
+      if(g.date>=row.latestDate){row.latest=pct;row.latestDate=g.date;}
+    }
+    const subjects=Object.values(bySubject).map(r=>({...r,average:Math.round(r.totalPct/r.count*10)/10}))
+      .sort((a,b)=>b.average-a.average);
+    const average=valid.length?Math.round(valid.reduce((a,g)=>a+gradePercentage(g),0)/valid.length*10)/10:0;
+    const firstHalf=valid.slice(0,Math.floor(valid.length/2)),secondHalf=valid.slice(Math.floor(valid.length/2));
+    const avg=list=>list.length?list.reduce((a,g)=>a+gradePercentage(g),0)/list.length:0;
+    return {count:valid.length,average,best:valid.length?Math.max(...valid.map(gradePercentage)):0,
+      subjects,trend:valid.length>1?Math.round((avg(secondHalf)-avg(firstHalf))*10)/10:0,
+      chronological:valid.map(g=>({...g,percentage:gradePercentage(g)}))};
+  }
+  function scheduleCardReview(card,known,todayKey){
+    const base=normalizeCard(card,0,todayKey);
+    if(known){
+      const interval=base.intervalDays?Math.min(60,Math.max(7,base.intervalDays*2)):7;
+      return {...base,intervalDays:interval,reps:base.reps+1,lastReviewed:todayKey,dueDate:addDaysKey(todayKey,interval)};
+    }
+    return {...base,intervalDays:1,reps:0,lapses:base.lapses+1,lastReviewed:todayKey,dueDate:addDaysKey(todayKey,1)};
+  }
+  function dueCards(cards,todayKey){
+    return (cards||[]).filter(c=>c.dueDate<=todayKey).slice()
+      .sort((a,b)=>a.dueDate.localeCompare(b.dueDate)||b.lapses-a.lapses);
+  }
+  function calendarMonth(year,month){
+    const first=new Date(year,month,1);const startOffset=(first.getDay()-6+7)%7; // الأسبوع يبدأ السبت
+    const start=new Date(year,month,1-startOffset);const cells=[];
+    for(let i=0;i<42;i++){const d=new Date(start.getFullYear(),start.getMonth(),start.getDate()+i);
+      cells.push({date:localDateKey(d),day:d.getDate(),inMonth:d.getMonth()===month,weekday:d.getDay()});}
+    return {year,month,cells};
+  }
+  function calendarEventsForDate(state,date){
+    const day=weekdayOfKey(date);
+    return {
+      lessons:lessonsForDay(state.lessons,day),
+      sessions:(state.smartSessions||[]).filter(x=>x.date===date).sort((a,b)=>timeToMinutes(a.start)-timeToMinutes(b.start)),
+      exams:(state.exams||[]).filter(x=>x.date===date),
+      tasks:(state.tasks||[]).filter(x=>x.dueDate===date)
+    };
+  }
+  function printScheduleDays(state,settings){
+    const cfg=normalizePrintSettings(settings,settings?.date||localDateKey(new Date()));
+    let dates=[];
+    if(cfg.period==='day')dates=[cfg.date];
+    else if(cfg.period==='week'){
+      const offset=(weekdayOfKey(cfg.date)-6+7)%7;const start=addDaysKey(cfg.date,-offset);
+      dates=Array.from({length:7},(_,i)=>addDaysKey(start,i));
+    }else{
+      const d=parseDateKey(cfg.date);const count=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
+      dates=Array.from({length:count},(_,i)=>localDateKey(new Date(d.getFullYear(),d.getMonth(),i+1)));
+    }
+    return dates.map(date=>{
+      const events=calendarEventsForDate(state,date);
+      const items=[
+        ...events.lessons.map(l=>({kind:'lesson',title:l.subject,start:l.start,end:l.end,color:l.color,meta:l.teacher||l.location||''})),
+        ...events.sessions.map(x=>({kind:x.kind,title:x.kind==='break'?'راحة':'مذاكرة '+x.subject,start:x.start,end:x.end,color:x.color,meta:x.manual?'يدوية':'ذكية'}))
+      ].sort((a,b)=>timeToMinutes(a.start)-timeToMinutes(b.start));
+      return {date,weekday:weekdayOfKey(date),items};
+    });
+  }
+
   function achievements(state){
     const done=(state.tasks||[]).filter(t=>t.done).length;
     const answers=Object.values(state.stats||{}).reduce((a,s)=>a+(s.total||0),0);
@@ -339,5 +585,5 @@
     return defs.map(([id,icon,name,description,unlocked])=>({id,icon,name,description,unlocked}));
   }
 
-  return {COUNTRIES,PLANS,SKILLS,TAHSILI_SUBJECTS,countryById,cityById,priceLabel,seededShuffle,simulationCounts,buildSimulation,makeCode,normalizeCode,redeemCode,daysLeft,shouldWarnExpiry,prayerTimes,DAYS,WEEK_ORDER,localDateKey,parseDateKey,addDaysKey,weekdayOfKey,timeToMinutes,minutesToTime,normalizeLesson,normalizeTask,normalizeSubjectPlan,migratePlannerState,lessonsForDay,lessonConflicts,allLessonConflicts,freeSlots,sortTasks,subjectPriority,distributeSubjectSessions,dashboardStats,achievements};
+  return {COUNTRIES,PLANS,SKILLS,TAHSILI_SUBJECTS,countryById,cityById,priceLabel,seededShuffle,simulationCounts,buildSimulation,makeCode,normalizeCode,redeemCode,daysLeft,shouldWarnExpiry,prayerTimes,DAYS,WEEK_ORDER,localDateKey,parseDateKey,addDaysKey,weekdayOfKey,timeToMinutes,minutesToTime,normalizeLesson,normalizeTask,normalizeSubjectPlan,migratePlannerState,lessonsForDay,lessonConflicts,allLessonConflicts,freeSlots,sortTasks,subjectPriority,distributeSubjectSessions,dashboardStats,achievements,dateDiffDays,normalizeSmartSettings,normalizeSmartSession,normalizeExam,normalizeGrade,validateGrade,normalizeNote,normalizeCard,normalizePrintSettings,smartSessionConflicts,generateSmartSchedule,examReviewDates,gradePercentage,gradeStats,scheduleCardReview,dueCards,calendarMonth,calendarEventsForDate,printScheduleDays};
 });

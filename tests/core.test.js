@@ -125,7 +125,7 @@ assert.ok(appSource.includes('const DEMO_MODE=IS_LOCAL_DEV'));
 assert.ok(appSource.includes('وضع إنتاج: لا توليد أكواد ولا محاكاة دفع'));
 assert.ok(appSource.includes('/api/auth/password-reset/request'));
 const swSource=fs.readFileSync(path.join(__dirname,'../sw.js'),'utf8');
-assert.ok(swSource.includes("jadwaly-gulf-v7")&&swSource.includes("(api|admin)")&&swSource.includes("mode==='navigate'"));
+assert.ok(swSource.includes("jadwaly-gulf-v8")&&swSource.includes("(api|admin)")&&swSource.includes("mode==='navigate'"));
 assert.ok(appSource.includes('/api/me/export')&&appSource.includes('/api/me/delete'));
 assert.ok(appSource.includes('/api/me/sessions/revoke'));
 assert.ok(appSource.includes('/api/auth/email-verification/request'));
@@ -144,15 +144,15 @@ assert.ok(appSource.includes('aria-current')&&appSource.includes('inert'));
 
 // ميزانية أداء موبايل ضعيف: أصول PWA الأساسية (من دون admin/server/tests)
 const zlib=require('node:zlib');
-const shellAssets=['index.html','css/styles.css','js/core.js','js/organizer.js','js/app.js','data/questions.js','data/tahsili.js','data/curriculum.js','data/gulf-exams.js','manifest.webmanifest','icons/icon.svg'];
+const shellAssets=['index.html','css/styles.css','js/core.js','js/organizer.js','js/half.js','js/app.js','data/questions.js','data/tahsili.js','data/curriculum.js','data/gulf-exams.js','manifest.webmanifest','icons/icon.svg'];
 let rawTotal=0,gzipTotal=0;
 for(const rel of shellAssets){
   const buf=fs.readFileSync(path.join(__dirname,'..',rel));
   rawTotal+=buf.length;gzipTotal+=zlib.gzipSync(buf).length;
   assert.ok(buf.length<100000,rel+' يتجاوز ميزانية ملف واحد 100KB: '+buf.length);
 }
-assert.ok(rawTotal<=310000,'حجم أصول التطبيق الخام يتجاوز 310KB: '+rawTotal);
-assert.ok(gzipTotal<=105000,'حجم أصول التطبيق المضغوط يتجاوز 105KB: '+gzipTotal);
+assert.ok(rawTotal<=390000,'حجم أصول التطبيق الخام يتجاوز 390KB: '+rawTotal);
+assert.ok(gzipTotal<=130000,'حجم أصول التطبيق المضغوط يتجاوز 130KB: '+gzipTotal);
 
 // الربع الأول: ترحيل المنظم والدروس والمهام وخطة المواد
 const migrated=Core.migratePlannerState({
@@ -161,7 +161,7 @@ const migrated=Core.migratePlannerState({
   subjectPlan:[{name:'كيمياء',level:1,weeklySessions:4}],
   focusSessions:2,stats:{},premiumUntil:123
 },{now:new Date(2026,11,30,12)});
-assert.equal(migrated.schemaVersion,2);
+assert.equal(migrated.schemaVersion,3);
 assert.deepEqual(migrated.lessons[0].days,[6]);
 assert.equal(migrated.lessons[0].start,'16:00');assert.equal(migrated.lessons[0].end,'17:00');
 assert.equal(migrated.tasks[0].dueDate,'2026-12-30');assert.equal(migrated.tasks[0].dueTime,'18:00');
@@ -203,6 +203,84 @@ assert.ok(indexSource.includes('js/organizer.js'));
 assert.ok(swSource.includes('./js/organizer.js'));
 assert.ok(appSource.includes('normalizeState')&&appSource.includes('Core.migratePlannerState'));
 assert.ok(appSource.includes("data-focus-mode")&&appSource.includes('focusHistory'));
+
+// الربع الثاني: ترحيل v3 ومنظّم ذكي وامتحانات ودرجات وتقويم وملاحظات وبطاقات وطباعة
+const halfMigrated=Core.migratePlannerState({
+  cards:[{id:'old-card',front:'سؤال قديم',back:'جواب'}],
+  exams:[{subject:'رياضيات',date:'2027-01-10',type:'final'}],
+  grades:[{subject:'رياضيات',score:18,maxScore:20,date:'2026-12-29'}],
+  notes:[{title:'قاعدة',subject:'رياضيات',content:'محتوى'}],
+  smartSessions:[{subject:'رياضيات',date:'2026-12-31',start:'16:00',minutes:30,manual:true}],
+  premiumUntil:456,stats:{arithmetic:{correct:3,total:4}}
+},{now:new Date(2026,11,30,12)});
+assert.equal(halfMigrated.schemaVersion,3);
+assert.equal(halfMigrated.cards[0].subject,'عام');assert.equal(halfMigrated.cards[0].dueDate,'2026-12-30');
+assert.equal(halfMigrated.exams[0].type,'final');assert.equal(halfMigrated.grades[0].maxScore,20);
+assert.equal(halfMigrated.notes[0].content,'محتوى');assert.equal(halfMigrated.smartSessions[0].end,'16:30');
+assert.equal(halfMigrated.smartSettings.durationDays,14);assert.equal(halfMigrated.printSettings.period,'week');
+assert.equal(halfMigrated.premiumUntil,456);assert.equal(halfMigrated.stats.arithmetic.correct,3);
+const smartSubjects=[
+  Core.normalizeSubjectPlan({id:'math',name:'رياضيات',level:1,weeklySessions:3,sessionMinutes:25,days:[6,0,2]},0),
+  Core.normalizeSubjectPlan({id:'chem',name:'كيمياء',level:4,weeklySessions:2,sessionMinutes:25,days:[6,1]},1)
+];
+const smartSettings={startDate:'2026-12-30',durationDays:14,dayStart:'08:00',dayEnd:'12:00',sessionMinutes:25,breakMinutes:5,seed:1};
+const manualSession=Core.normalizeSmartSession({id:'manual-1',subject:'يدوية',date:'2027-01-02',start:'10:00',minutes:30,manual:true},0,'2026-12-30');
+const generated=Core.generateSmartSchedule(smartSubjects,[lessonA],smartSettings,[manualSession]);
+const generatedStudy=generated.sessions.filter(x=>x.kind==='study');
+assert.equal(generatedStudy.filter(x=>x.subjectId==='math').length,6,'رياضيات 3 أسبوعيًا × أسبوعين');
+assert.equal(generatedStudy.filter(x=>x.subjectId==='chem').length,4,'كيمياء 2 أسبوعيًا × أسبوعين');
+assert.ok(generated.sessions.some(x=>x.kind==='break'),'راحات مولدة');
+assert.equal(generated.unplaced,0);
+for(const session of generated.sessions){
+  assert.equal(Core.smartSessionConflicts(session,[lessonA],[manualSession,...generated.sessions],session.id).length,0,session.id+' بلا تعارض درس/يدوي/جلسة');
+  assert.ok(session.start>=smartSettings.dayStart&&session.end<=smartSettings.dayEnd,session.id+' داخل اليوم');
+}
+const regenerated=Core.generateSmartSchedule(smartSubjects,[lessonA],{...smartSettings,seed:2},[manualSession]);
+assert.notDeepEqual(regenerated.sessions.map(x=>[x.date,x.start,x.subject]),generated.sessions.map(x=>[x.date,x.start,x.subject]),'إعادة التوليد بتوزيع مختلف');
+assert.equal(Core.dateDiffDays('2026-12-30','2027-01-10'),11);
+const reviewDates=Core.examReviewDates({date:'2027-01-10'},'2026-12-30');
+assert.ok(reviewDates.length>=3&&reviewDates[0]==='2026-12-30'&&reviewDates.every(d=>d<'2027-01-10'));
+assert.deepEqual(Core.examReviewDates({date:'2026-12-30'},'2026-12-30'),['2026-12-30']);
+assert.equal(Core.validateGrade({subject:'رياضيات',score:21,maxScore:20,date:'2026-12-30'}),'الدرجة أكبر من النهاية العظمى.');
+assert.ok(Core.validateGrade({subject:'رياضيات',score:-1,maxScore:20,date:'2026-12-30'}));
+const gradeStats=Core.gradeStats([
+  {id:'g1',subject:'رياضيات',score:10,maxScore:20,date:'2026-12-01'},
+  {id:'g2',subject:'رياضيات',score:18,maxScore:20,date:'2026-12-20'},
+  {id:'g3',subject:'كيمياء',score:15,maxScore:20,date:'2026-12-21'}
+]);
+assert.equal(gradeStats.count,3);assert.equal(gradeStats.average,71.7);assert.equal(gradeStats.best,90);
+assert.equal(gradeStats.subjects.find(x=>x.subject==='رياضيات').average,70);assert.ok(gradeStats.trend>0);
+const month=Core.calendarMonth(2026,11);
+assert.equal(month.cells.length,42);assert.ok(month.cells.some(c=>c.date==='2026-12-30'&&c.inMonth));
+assert.equal(month.cells[0].weekday,6,'التقويم يبدأ السبت');
+const calEvents=Core.calendarEventsForDate({...halfMigrated,lessons:[lessonA],tasks:[Core.normalizeTask({id:'ct',title:'مهمة',dueDate:'2027-01-02'},0,'2026-12-30')],
+  exams:[Core.normalizeExam({id:'ce',subject:'رياضيات',date:'2027-01-02'},0,'2026-12-30')],
+  smartSessions:[manualSession]},'2027-01-02');
+assert.equal(calEvents.lessons.length,1);assert.equal(calEvents.sessions.length,1);
+assert.equal(calEvents.exams.length,1);assert.equal(calEvents.tasks.length,1);
+const printWeek=Core.printScheduleDays({...halfMigrated,lessons:[lessonA],smartSessions:[manualSession,...generated.sessions]},
+  {period:'week',template:'color',date:'2027-01-02',title:'جدولي',phrase:'عبارة'});
+assert.equal(printWeek.length,7);assert.equal(printWeek[0].weekday,6);
+assert.ok(printWeek.flatMap(d=>d.items).some(x=>x.kind==='lesson'));
+assert.ok(printWeek.flatMap(d=>d.items).some(x=>x.kind==='study'));
+assert.equal(Core.printScheduleDays(halfMigrated,{period:'day',date:'2026-12-30'}).length,1);
+assert.equal(Core.printScheduleDays(halfMigrated,{period:'month',date:'2026-12-30'}).length,31);
+const knownCard=Core.scheduleCardReview({id:'c1',front:'س',back:'ج',subject:'رياضيات',dueDate:'2026-12-30'},true,'2026-12-30');
+assert.equal(knownCard.intervalDays,7);assert.equal(knownCard.dueDate,'2027-01-06');
+const knownAgain=Core.scheduleCardReview(knownCard,true,'2027-01-06');
+assert.equal(knownAgain.intervalDays,14);assert.equal(knownAgain.dueDate,'2027-01-20');
+const forgotCard=Core.scheduleCardReview(knownAgain,false,'2027-01-20');
+assert.equal(forgotCard.intervalDays,1);assert.equal(forgotCard.dueDate,'2027-01-21');assert.equal(forgotCard.lapses,1);
+assert.equal(Core.dueCards([knownCard,forgotCard],'2027-01-21').length,2);
+const halfSource=fs.readFileSync(path.join(__dirname,'../js/half.js'),'utf8');
+for(const marker of ['renderSmart','renderPrint','renderExams','renderGrades','renderCalendar','renderNotes','renderCards',
+  'منظّم المذاكرة الذكي','طباعة / حفظ PDF','مهام مراجعة','إحصاءات المواد','التقويم الشهري','يُحفظ تلقائيًا','البطاقات المتباعدة','تحويل'])
+  assert.ok(halfSource.includes(marker),marker);
+for(const view of ['smart','print','exams','grades','calendar','notes','cards'])
+  assert.ok(appSource.includes("'"+view+"'"),view);
+assert.ok(indexSource.includes('js/half.js')&&swSource.includes('./js/half.js'));
+assert.ok(cssSource.includes('@media print')&&cssSource.includes('.calendar-grid')&&cssSource.includes('.template-minimal'));
+assert.ok(organizerSource.includes('قريبًا في يومك')&&organizerSource.includes('الدراسة الذكية'));
 
 console.log(`ميزانية الأداء: خام ${rawTotal} بايت، gzip ${gzipTotal} بايت`);
 console.log('✓ كل اختبارات جدولي الخليج نجحت');

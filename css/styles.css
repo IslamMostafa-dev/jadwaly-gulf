@@ -111,3 +111,46 @@ fieldset.field{border:0;padding:0;margin:10px 0}fieldset.field legend{font-weigh
 .companion-strip{display:flex;gap:16px;align-items:center;margin-top:14px}.focus-card .timer{margin:8px 0}
 @media(max-width:900px){.stat-grid{grid-template-columns:repeat(3,1fr)}.dashboard-grid{grid-template-columns:1fr}.dashboard-grid .span-2{grid-column:auto}.dashboard-hero{grid-template-columns:1fr}.achievement-grid{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:560px){.stat-grid{grid-template-columns:repeat(2,1fr)}.form-grid{grid-template-columns:1fr}.companion-card{align-items:flex-start}.zaghlool{width:72px;height:72px}.schedule-item{flex-wrap:wrap}.schedule-item .row.compact{margin-inline-start:auto}.page-head{align-items:flex-start}.bottom-nav span{font-size:10px}}
+
+/* الربع الثاني: ذكي وطباعة وامتحانات ودرجات وتقويم وملاحظات وبطاقات */
+.more-group{margin-top:18px}.more-group h2{margin:0 0 10px}
+.inline-field{min-width:180px}.grade-stats{grid-template-columns:repeat(4,1fr)}
+.grade-subject{padding:10px 0;border-bottom:1px solid var(--line)}.grade-subject:last-child{border-bottom:0}
+.trend-bars{display:flex;align-items:flex-end;gap:5px;height:110px;padding:10px;background:var(--bg);border-radius:16px}
+.trend-bars span{flex:1;min-width:8px;background:linear-gradient(180deg,var(--brand2),var(--brand));border-radius:6px 6px 2px 2px}
+.calendar-head h2{margin:0;text-align:center}
+.calendar-weekdays,.calendar-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:7px}
+.calendar-weekdays{margin:14px 0 7px;color:var(--muted);font-weight:900;text-align:center;font-size:.88rem}
+.calendar-day{min-height:92px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:16px;padding:9px;text-align:right;display:grid;align-content:start;gap:5px}
+.calendar-day strong{font-size:1.05rem}.calendar-day small{color:var(--brand-text);font-weight:800;line-height:1.35}
+.calendar-day.outside{opacity:.45}.calendar-day.today{border-color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent)}
+.calendar-day.selected{background:color-mix(in srgb,var(--brand) 14%,var(--card));border-color:var(--brand-text)}
+.calendar-dots{display:flex;gap:4px;min-height:9px}.calendar-dots i,.calendar-legend i{display:inline-block;width:9px;height:9px;border-radius:50%}
+.dot-lesson{background:#2563eb}.dot-session{background:#0b6e5d}.dot-exam{background:#d92d20}.dot-task{background:#dc8a00}
+.calendar-legend i{margin-inline:8px 3px}
+.note-content{line-height:1.9;resize:vertical}.note-preview{white-space:pre-line;color:var(--muted);margin:6px 0 0}
+.print-sheet{background:#fff;color:#17312b;border:1px solid var(--line);border-radius:22px;padding:22px;margin-top:14px;box-shadow:var(--shadow)}
+.print-head{display:flex;justify-content:space-between;gap:14px;align-items:flex-start;border-bottom:3px solid var(--brand);padding-bottom:12px}
+.print-head h2{margin:0;font-size:1.7rem}.print-head p{margin:3px 0 0;color:#52665e}.print-phrase{text-align:center;font-weight:900;color:var(--brand);font-size:1.08rem}
+.print-days{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.print-days.print-month{grid-template-columns:repeat(7,minmax(118px,1fr));overflow-x:auto}
+.print-day{border:1px solid #dce7e2;border-radius:16px;padding:12px;break-inside:avoid;background:#fff}
+.print-day h3{margin:0 0 9px}.print-day h3 small{color:#63756f;font-size:.78rem}
+.print-item{border-inline-start:5px solid var(--item,var(--brand));background:#f4f7f5;border-radius:11px;padding:8px;margin:7px 0}
+.print-item strong,.print-item span{display:block}.print-item span{color:#52665e;font-size:.88rem}
+.print-empty{color:#7a8a84}.print-foot{text-align:center;color:#63756f;border-top:1px solid #dce7e2;margin-top:16px;padding-top:10px}
+.template-classic .print-item{background:#fff;border:1px solid #dce7e2;border-inline-start:5px solid #17312b}
+.template-classic .print-phrase{color:#17312b}.template-classic .print-head{border-bottom-color:#17312b}
+.template-minimal{box-shadow:none}.template-minimal .print-day{border:0;border-top:2px solid #17312b;border-radius:0}
+.template-minimal .print-item{background:transparent;border-inline-start:2px solid #17312b;border-radius:0;padding-inline:8px}
+.template-color .print-day{background:linear-gradient(180deg,#fff,color-mix(in srgb,var(--brand) 6%,#fff))}
+@media(max-width:760px){.grade-stats{grid-template-columns:repeat(2,1fr)}.calendar-day{min-height:74px;padding:7px}.calendar-weekdays{font-size:.75rem}.calendar-day small{display:none}.print-sheet{padding:14px}}
+@media print{
+  body{background:#fff!important;padding:0!important}
+  .topbar,.bottom-nav,.alert,.toast,.skip-link,.page-head,.no-print,#countryGate{display:none!important}
+  .app{max-width:none;margin:0;padding:0}
+  .print-sheet{border:0;border-radius:0;box-shadow:none;margin:0;padding:8mm}
+  .print-days.print-month{overflow:visible;grid-template-columns:repeat(7,1fr)}
+  .print-day{break-inside:avoid}
+  @page{margin:10mm}
+}

@@ -77,6 +77,16 @@ function renderHome(app){
       <p class="muted small">المصدر: ${esc(p.source)} • ${esc(p.timezone||country().timezone)}. تحقق من تقويم مدينتك؛ قد تختلف الدقائق حسب طريقة الحساب.</p>
       <button class="btn secondary" id="refreshPrayer">تحديث عند الاتصال</button></section>
 
+    <section class="card"><h2>🧭 قريبًا في يومك</h2>
+      ${(()=>{const upcoming=(state.exams||[]).filter(e=>e.date>=today()).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,3);
+        const due=Core.dueCards(state.cards||[],today()).length;
+        const todays=(state.smartSessions||[]).filter(x=>x.date===today()&&x.kind==='study');
+        return `${upcoming.length?upcoming.map(e=>`<div class="free-slot"><span>📝 ${esc(e.subject)}${e.title?' — '+esc(e.title):''}</span><strong>${Core.dateDiffDays(today(),e.date)===0?'اليوم':'بعد '+Core.dateDiffDays(today(),e.date)+' يوم'}</strong></div>`).join(''):'<p class="muted">لا امتحانات قادمة مسجلة.</p>'}
+        <div class="free-slot"><span>🃏 بطاقات للمراجعة اليوم</span><strong>${due}</strong></div>
+        <div class="free-slot"><span>🧠 جلسات مذاكرة ذكية اليوم</span><strong>${todays.length}</strong></div>
+        <div class="row"><button class="btn secondary small-btn" data-go="exams">الامتحانات</button><button class="btn secondary small-btn" data-go="cards">مراجعة البطاقات</button><button class="btn secondary small-btn" data-go="calendar">التقويم</button></div>`;})()}
+    </section>
+
     <section class="card"><h2>🎓 ${state.countryId==='sa'?'منهج الثانوية':'تدريب '+country().name}</h2>
       <p class="muted">${state.countryId==='sa'?'الصفوف والمسارات والمواد والوحدات والدروس، مع إضافة خطة للمنظم بضغطة.':'تدريب بداية خاص بدولتك، مع تنبيه المراجعة المنهجية المحلية قبل الإطلاق.'}</p>
       <button class="btn" data-go="${state.countryId==='sa'?'curriculum':'qudrat'}">${state.countryId==='sa'?'فتح منهج الثانوية':'فتح تدريب '+country().name}</button></section>
@@ -198,10 +208,14 @@ function renderPlan(app){
   };
 }
 function renderMore(app){
-  const items=[['qudrat','🎯','الاختبارات','قدرات وتحصيلي وتدريب دولتك'],['cards','🃏','البطاقات','مراجعة سريعة بسؤال وجواب'],['premium','★','بريميوم','الخطط والأسعار حسب دولتك'],['settings','⚙️','الإعدادات','الدولة والمظهر والحساب والمزامنة']];
-  if(state.countryId==='sa')items.splice(1,0,['curriculum','🎓','منهج الثانوية','الصفوف والمسارات والمواد والوحدات']);
-  app.innerHTML=`<section class="page-head"><div><p class="eyebrow">كل أقسام جدولي</p><h1>🧭 المزيد</h1><p class="muted">أقسام إضافية من غير ما تزحم التنقل اليومي.</p></div></section>
-  <div class="more-grid">${items.map(x=>`<button type="button" class="more-card" data-go="${x[0]}"><span aria-hidden="true">${x[1]}</span><strong>${x[2]}</strong><small>${x[3]}</small></button>`).join('')}</div>
+  const groups=[
+    ['🧠 الدراسة الذكية',[['smart','🧠','المنظّم الذكي','جلسات وراحات حول دروسك'],['calendar','📅','التقويم','شهرك: دروس وجلسات وامتحانات ومهام'],['exams','📝','الامتحانات','أيام متبقية ومهام مراجعة موزعة'],['grades','🏅','الدرجات','نسب ومتوسطات وتطور المواد'],['notes','🗒️','الملاحظات','حفظ تلقائي وبحث وتصفية'],['cards','🃏','البطاقات المتباعدة','مراجعة اليوم وغلطاتك كبطاقات'],['print','🖨️','طباعة الجداول','يومي وأسبوعي وشهري بقوالب خفيفة']]],
+    ['🎯 التعلم والاختبارات',[['qudrat','🎯','الاختبارات','قدرات وتحصيلي وتدريب دولتك']]],
+    ['⚙️ الحساب والتطبيق',[['premium','★','بريميوم','الخطط والأسعار حسب دولتك'],['settings','⚙️','الإعدادات','الدولة والمظهر والحساب والمزامنة']]]
+  ];
+  if(state.countryId==='sa')groups[1][1].push(['curriculum','🎓','منهج الثانوية','الصفوف والمسارات والمواد والوحدات']);
+  app.innerHTML=`<section class="page-head"><div><p class="eyebrow">كل أقسام جدولي</p><h1>🧭 المزيد</h1><p class="muted">أقسام مرتبة في مجموعات من غير ما تزحم التنقل اليومي.</p></div></section>
+  ${groups.map(g=>`<section class="more-group"><h2>${g[0]}</h2><div class="more-grid">${g[1].map(x=>`<button type="button" class="more-card" data-go="${x[0]}"><span aria-hidden="true">${x[1]}</span><strong>${x[2]}</strong><small>${x[3]}</small></button>`).join('')}</div></section>`).join('')}
   <section class="card companion-strip">${zaghloolSvg(76)}<div><h2>زغلول رفيق المذاكرة</h2><p class="muted">${zaghloolMessage(Core.dashboardStats(state))}</p></div></section>`;
 }
 
