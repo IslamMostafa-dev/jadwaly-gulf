@@ -14,9 +14,9 @@ assert.equal(Core.priceLabel('om','yearly'),'39 ريال');
 assert.equal(Core.priceLabel('bh','monthly'),'7 دينار');
 
 // بنك الأسئلة
-assert.equal(questions.length,350);
-assert.equal(questions.filter(q=>q.type==='verbal').length,190);
-assert.equal(questions.filter(q=>q.type==='quant').length,160);
+assert.equal(questions.length,450);
+assert.equal(questions.filter(q=>q.type==='verbal').length,240);
+assert.equal(questions.filter(q=>q.type==='quant').length,210);
 assert.equal(new Set(questions.map(q=>q.text.trim()+'|'+q.options.slice().sort().join('|'))).size,questions.length,'لا تكرار في بنك القدرات');
 assert.equal(new Set(questions.map(q=>q.id)).size,questions.length);
 for(const q of questions){
@@ -26,15 +26,15 @@ for(const q of questions){
   assert.ok(q.explanation.length>5,q.id);
 }
 for(const [skill,meta] of Object.entries(Core.SKILLS)){
-  assert.equal(questions.filter(q=>q.skill===skill).length,meta.type==='verbal'?38:32,skill);
+  assert.equal(questions.filter(q=>q.skill===skill).length,meta.type==='verbal'?48:42,skill);
 }
-// التحصيلي: 180 سؤالًا، 45 لكل مادة، دون تكرار
-assert.equal(tahsili.length,180);
+// التحصيلي: 240 سؤالًا، 60 لكل مادة، دون تكرار
+assert.equal(tahsili.length,240);
 assert.equal(new Set(tahsili.map(q=>q.text.trim()+'|'+q.options.slice().sort().join('|'))).size,tahsili.length,'لا تكرار في بنك التحصيلي');
 assert.equal(new Set(tahsili.map(q=>q.id)).size,tahsili.length);
 for(const subject of Object.keys(Core.TAHSILI_SUBJECTS)){
   const items=tahsili.filter(q=>q.subject===subject);
-  assert.equal(items.length,45,subject);
+  assert.equal(items.length,60,subject);
   for(const q of items){
     assert.equal(q.exam,'tahsili'); assert.equal(q.country,'sa'); assert.ok(q.topic);
     assert.equal(q.options.length,4,q.id); assert.equal(new Set(q.options).size,4,q.id);
@@ -56,8 +56,8 @@ for(const track of ['scientific','theoretical']){
 }
 
 // الأكواد والتفعيل
-const code=Core.makeCode('kw','yearly','abcd1234');
-assert.equal(code,'JG-KWY-ABCD-1234');
+const code=Core.makeCode('kw','yearly','abcd1234ef567890');
+assert.equal(code,'JG-KWY-ABCD-1234-EF56-7890');
 const codes=[{code,countryId:'kw',planId:'yearly',usesLeft:1}];
 assert.equal(Core.redeemCode(codes,code,'sa').ok,false);
 const redeemed=Core.redeemCode(codes,code.toLowerCase(),'kw',1000);
@@ -93,7 +93,7 @@ for(const grade of curriculum.grades){
   for(const track of grade.tracks){
     assert.ok(track.subjects.length>=5,track.id);
     for(const sub of track.subjects){
-      assert.equal(sub.units.length,3,sub.id);
+      assert.equal(sub.units.length,4,sub.id);
       for(const unit of sub.units)for(const lesson of unit.lessons){
         assert.ok(lesson.title&&lesson.goal&&lesson.tasks.length===2&&lesson.card.front&&lesson.card.back,lesson.id);
       }
@@ -101,21 +101,21 @@ for(const grade of curriculum.grades){
   }
 }
 assert.deepEqual(Object.keys(gulf.meta).sort(),['ae','bh','kw','om','qa']);
-assert.equal(gulf.questions.length,160);
+assert.equal(gulf.questions.length,240);
 for(const country of Object.keys(gulf.meta)){
   const items=gulf.questions.filter(q=>q.country===country);
-  assert.equal(items.length,32,country);
+  assert.equal(items.length,48,country);
   assert.ok(gulf.meta[country].note.includes('مراجعة منهجية'),country);
   for(const subject of Object.keys(gulf.subjects))
-    assert.equal(items.filter(q=>q.subject===subject).length,8,country+' '+subject);
+    assert.equal(items.filter(q=>q.subject===subject).length,12,country+' '+subject);
   for(const q of items){
     assert.equal(q.exam,gulf.meta[country].exam);assert.ok(q.topic);
     assert.equal(q.options.length,4,q.id);assert.equal(new Set(q.options).size,4,q.id);
     assert.ok(q.answer>=0&&q.answer<4&&q.explanation.length>5,q.id);
   }
 }
-assert.equal(new Set(gulf.questions.map(q=>q.id)).size,160);
-assert.equal(new Set(gulf.questions.map(q=>q.text.trim()+'|'+q.options.slice().sort().join('|'))).size,160,'لا تكرار في بنك بقية الدول');
+assert.equal(new Set(gulf.questions.map(q=>q.id)).size,240);
+assert.equal(new Set(gulf.questions.map(q=>q.text.trim()+'|'+q.options.slice().sort().join('|'))).size,240,'لا تكرار في بنك بقية الدول');
 
 // حماية التطبيق العام: لا توليد أكواد إداري محلي، والمحاكاة للتطوير المحلي فقط
 const fs=require('node:fs');const path=require('node:path');
@@ -125,7 +125,7 @@ assert.ok(appSource.includes('const DEMO_MODE=IS_LOCAL_DEV'));
 assert.ok(appSource.includes('وضع إنتاج: لا توليد أكواد ولا محاكاة دفع'));
 assert.ok(appSource.includes('/api/auth/password-reset/request'));
 const swSource=fs.readFileSync(path.join(__dirname,'../sw.js'),'utf8');
-assert.ok(swSource.includes("jadwaly-gulf-v8")&&swSource.includes("(api|admin)")&&swSource.includes("mode==='navigate'"));
+assert.ok(swSource.includes("jadwaly-gulf-v10")&&swSource.includes("(api|admin)")&&swSource.includes("mode==='navigate'"));
 assert.ok(appSource.includes('/api/me/export')&&appSource.includes('/api/me/delete'));
 assert.ok(appSource.includes('/api/me/sessions/revoke'));
 assert.ok(appSource.includes('/api/auth/email-verification/request'));
@@ -144,15 +144,15 @@ assert.ok(appSource.includes('aria-current')&&appSource.includes('inert'));
 
 // ميزانية أداء موبايل ضعيف: أصول PWA الأساسية (من دون admin/server/tests)
 const zlib=require('node:zlib');
-const shellAssets=['index.html','css/styles.css','js/core.js','js/organizer.js','js/half.js','js/app.js','data/questions.js','data/tahsili.js','data/curriculum.js','data/gulf-exams.js','manifest.webmanifest','icons/icon.svg'];
+const shellAssets=['index.html','css/styles.css','js/core.js','js/organizer.js','js/half.js','js/quarter.js','js/app.js','data/questions.js','data/tahsili.js','data/curriculum.js','data/gulf-exams.js','manifest.webmanifest','icons/icon.svg','icons/icon-192.png'];
 let rawTotal=0,gzipTotal=0;
 for(const rel of shellAssets){
   const buf=fs.readFileSync(path.join(__dirname,'..',rel));
   rawTotal+=buf.length;gzipTotal+=zlib.gzipSync(buf).length;
   assert.ok(buf.length<100000,rel+' يتجاوز ميزانية ملف واحد 100KB: '+buf.length);
 }
-assert.ok(rawTotal<=390000,'حجم أصول التطبيق الخام يتجاوز 390KB: '+rawTotal);
-assert.ok(gzipTotal<=130000,'حجم أصول التطبيق المضغوط يتجاوز 130KB: '+gzipTotal);
+assert.ok(rawTotal<=520000,'حجم أصول التطبيق الخام يتجاوز 520KB: '+rawTotal);
+assert.ok(gzipTotal<=170000,'حجم أصول التطبيق المضغوط يتجاوز 170KB: '+gzipTotal);
 
 // الربع الأول: ترحيل المنظم والدروس والمهام وخطة المواد
 const migrated=Core.migratePlannerState({
@@ -161,7 +161,7 @@ const migrated=Core.migratePlannerState({
   subjectPlan:[{name:'كيمياء',level:1,weeklySessions:4}],
   focusSessions:2,stats:{},premiumUntil:123
 },{now:new Date(2026,11,30,12)});
-assert.equal(migrated.schemaVersion,3);
+assert.equal(migrated.schemaVersion,4);
 assert.deepEqual(migrated.lessons[0].days,[6]);
 assert.equal(migrated.lessons[0].start,'16:00');assert.equal(migrated.lessons[0].end,'17:00');
 assert.equal(migrated.tasks[0].dueDate,'2026-12-30');assert.equal(migrated.tasks[0].dueTime,'18:00');
@@ -213,7 +213,7 @@ const halfMigrated=Core.migratePlannerState({
   smartSessions:[{subject:'رياضيات',date:'2026-12-31',start:'16:00',minutes:30,manual:true}],
   premiumUntil:456,stats:{arithmetic:{correct:3,total:4}}
 },{now:new Date(2026,11,30,12)});
-assert.equal(halfMigrated.schemaVersion,3);
+assert.equal(halfMigrated.schemaVersion,4);
 assert.equal(halfMigrated.cards[0].subject,'عام');assert.equal(halfMigrated.cards[0].dueDate,'2026-12-30');
 assert.equal(halfMigrated.exams[0].type,'final');assert.equal(halfMigrated.grades[0].maxScore,20);
 assert.equal(halfMigrated.notes[0].content,'محتوى');assert.equal(halfMigrated.smartSessions[0].end,'16:30');
@@ -282,5 +282,91 @@ assert.ok(indexSource.includes('js/half.js')&&swSource.includes('./js/half.js'))
 assert.ok(cssSource.includes('@media print')&&cssSource.includes('.calendar-grid')&&cssSource.includes('.template-minimal'));
 assert.ok(organizerSource.includes('قريبًا في يومك')&&organizerSource.includes('الدراسة الذكية'));
 
+// الربع الثالث: صلاة كاملة وتفضيلات وإشعارات وزغلول ومكتبة وبريميوم وresponsive
+const quarterMigrated=Core.migratePlannerState({
+  schemaVersion:3,premiumUntil:999,tasks:[{id:'keep',title:'محفوظة',dueDate:'2026-12-30'}],
+  preferences:{prayer:{method:'bad',asr:'hanafi',reminderMinutes:99,notify:true},
+    notifications:{enabled:true,leadMinutes:999},zaghlool:{show:false,position:'floating',messages:false},
+    appearance:{mode:'dark',countryTheme:false}}
+},{now:new Date(2026,11,30,12)});
+assert.equal(quarterMigrated.schemaVersion,4);
+assert.equal(quarterMigrated.tasks[0].title,'محفوظة');
+assert.equal(quarterMigrated.premiumUntil,999);
+assert.equal(quarterMigrated.preferences.prayer.method,'auto');
+assert.equal(quarterMigrated.preferences.prayer.asr,'hanafi');
+assert.equal(quarterMigrated.preferences.prayer.reminderMinutes,60);
+assert.equal(quarterMigrated.preferences.notifications.leadMinutes,180);
+assert.equal(quarterMigrated.preferences.zaghlool.position,'floating');
+assert.equal(quarterMigrated.preferences.appearance.mode,'dark');
+for(const c of Core.COUNTRIES){
+  const auto=Core.prayerTimes(c.id,new Date(2026,11,30,12),c.cities[0].id,{method:'auto',asr:'standard'});
+  assert.equal(auto.methodId,Core.prayerMethod(c.id,'auto').id,c.id+' auto method');
+  assert.ok(auto.minutes.fajr<auto.minutes.sunrise&&auto.minutes.dhuhr<auto.minutes.asr&&auto.minutes.asr<auto.minutes.maghrib&&auto.minutes.maghrib<auto.minutes.isha,c.id+' prayer order');
+  const hanafi=Core.prayerTimes(c.id,new Date(2026,11,30,12),c.cities[0].id,{method:'mwl',asr:'hanafi'});
+  assert.ok(hanafi.minutes.asr>auto.minutes.asr,c.id+' hanafi asr later');
+  assert.equal(hanafi.methodName,'رابطة العالم الإسلامي');
+}
+const nextAtNoon=Core.nextPrayer(Core.prayerTimes('sa',new Date(2026,11,30,12),'riyadh'),new Date(2026,11,30,12));
+assert.ok(['dhuhr','asr'].includes(nextAtNoon.id)&&nextAtNoon.remainingMinutes>=0);
+const nextLate=Core.nextPrayer({minutes:{fajr:300,sunrise:390,dhuhr:720,asr:900,maghrib:1020,isha:1110}},
+  new Date(2026,11,30,23,30),{minutes:{fajr:301}});
+assert.equal(nextLate.id,'fajr');assert.equal(nextLate.tomorrow,true);assert.equal(nextLate.remainingMinutes,331);
+const trial=Core.startPremiumTrial({},1000,3);
+assert.equal(trial.ok,true);assert.equal(trial.trialUntil,1000+3*86400000);
+assert.equal(Core.premiumStatus(trial,2000).trialActive,true);
+assert.equal(Core.startPremiumTrial(trial,2000).ok,false,'تجربة مرة واحدة');
+const notifyState={...quarterMigrated,countryId:'sa',
+  lessons:[Core.normalizeLesson({id:'nl',subject:'رياضيات',days:[3],start:'13:00',end:'14:00'},0)],
+  tasks:[Core.normalizeTask({id:'nt',title:'واجب',dueDate:'2026-12-30',dueTime:'14:00'},0,'2026-12-30')],
+  exams:[Core.normalizeExam({id:'ne',subject:'فيزياء',date:'2026-12-31',time:'08:00'},0,'2026-12-30')]};
+const notifyEvents=Core.notificationEvents(notifyState,new Date(2026,11,30,12),
+  Core.prayerTimes('sa',new Date(2026,11,30,12),'riyadh'),
+  Core.prayerTimes('sa',new Date(2026,11,31,12),'riyadh'));
+assert.ok(notifyEvents.some(e=>e.type==='lesson'));
+assert.ok(notifyEvents.some(e=>e.type==='task'));
+assert.ok(notifyEvents.some(e=>e.type==='exam'));
+assert.ok(notifyEvents.some(e=>e.type==='prayer'));
+const quarterSource=fs.readFileSync(path.join(__dirname,'../js/quarter.js'),'utf8');
+for(const marker of ['renderPrayer','renderGuide','renderLibrary','طريقة الحساب','مذهب العصر','تنبيه قبل الأذان',
+  'دليل أقسام الخليج','المكتبة الخليجية','حدود الإشعارات بصراحة','لا محتوى مصري أو رسمي منسوخ'])
+  assert.ok(quarterSource.includes(marker),marker);
+for(const marker of ["'guide'","'prayer'","'library'",'beforeinstallprompt','requestNotifications','scheduleNotifications',
+  'floatingZaghlool','startPremiumTrial','settingsPrayer','notificationForm','zaghloolForm','appearanceForm','installBtn'])
+  assert.ok(appSource.includes(marker),marker);
+assert.ok(indexSource.includes('js/quarter.js')&&indexSource.includes('interactive-widget=resizes-content'));
+assert.ok(swSource.includes('./js/quarter.js'));
+for(const marker of ['@media(min-width:1024px)','@media(max-width:360px)','@media(max-width:560px)',
+  'repeat(7,minmax(0,1fr))','scroll-padding-top','overflow-x:clip','floating-zaghlool','prayer-hero','library-card'])
+  assert.ok(cssSource.includes(marker),marker);
+const adminCss=fs.readFileSync(path.join(__dirname,'../admin/admin.css'),'utf8');
+assert.ok(adminCss.includes('td.code')&&adminCss.includes('@media print')&&adminCss.includes('overflow-x:clip'));
+const manifest=JSON.parse(fs.readFileSync(path.join(__dirname,'../manifest.webmanifest'),'utf8'));
+assert.ok(manifest.shortcuts.some(x=>x.url.includes('#prayer')));
+assert.ok(manifest.shortcuts.some(x=>x.url.includes('#library')));
+
+// 1.0: أيقونات وروابط نسبية وقوالب طباعة وحصص محاكاة
+for(const [rel,w,h] of [['icons/icon-192.png',192,192],['icons/icon-512.png',512,512],['icons/apple-touch-icon.png',180,180]]){
+  const buf=fs.readFileSync(path.join(__dirname,'..',rel));
+  assert.equal(buf.subarray(1,4).toString(),'PNG',rel);
+  assert.equal(buf.readUInt32BE(16),w,rel+' width');assert.equal(buf.readUInt32BE(20),h,rel+' height');
+}
+assert.ok(manifest.icons.some(x=>x.src==='icons/icon-192.png'&&x.sizes==='192x192'));
+assert.ok(manifest.icons.some(x=>x.src==='icons/icon-512.png'&&x.sizes==='512x512'));
+assert.equal(manifest.scope,'./');assert.equal(manifest.start_url,'./index.html');
+assert.ok(indexSource.includes('href="icons/apple-touch-icon.png"')&&indexSource.includes('href="icons/icon-192.png"'));
+assert.ok(!swSource.includes('icon-512.png')&&!swSource.includes('apple-touch-icon.png'),'لا تخزين مسبق للأيقونات الكبيرة');
+for(const tpl of ['classic','color','minimal','ocean','desert','palm','royal','mono','soft','bold'])
+  assert.equal(Core.normalizePrintSettings({template:tpl}).template,tpl,tpl);
+for(const track of ['scientific','theoretical']){
+  const sim=Core.buildSimulation(questions,track,123),flat=sim.sections.flat();
+  const bySkill={};for(const q of flat)bySkill[q.skill]=(bySkill[q.skill]||0)+1;
+  const verbalSkills=Object.entries(Core.SKILLS).filter(([,m])=>m.type==='verbal').map(([k])=>k);
+  const quantSkills=Object.entries(Core.SKILLS).filter(([,m])=>m.type==='quant').map(([k])=>k).filter(k=>track==='scientific'||k!=='algebra');
+  assert.ok(Math.max(...verbalSkills.map(k=>bySkill[k]||0))-Math.min(...verbalSkills.map(k=>bySkill[k]||0))<=1,track+' verbal quotas '+JSON.stringify(bySkill));
+  assert.ok(Math.max(...quantSkills.map(k=>bySkill[k]||0))-Math.min(...quantSkills.map(k=>bySkill[k]||0))<=1,track+' quant quotas '+JSON.stringify(bySkill));
+  const reading=flat.filter(q=>q.skill==='reading');
+  const passages=reading.map(q=>q.text.split(/\n\n/)[0]);
+  assert.equal(new Set(passages).size,passages.length,track+' لا تكرار نص مقروء في المحاكاة');
+}
 console.log(`ميزانية الأداء: خام ${rawTotal} بايت، gzip ${gzipTotal} بايت`);
 console.log('✓ كل اختبارات جدولي الخليج نجحت');

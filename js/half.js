@@ -2,11 +2,18 @@
 'use strict';
 window.JadwalyHalfFactory=function(deps){
 const {Core,$,esc,today,uid,save,render,toast,go,startFocusSession,allQuestions,subjectLabel}=deps;
+const isPremium=deps.isPremium||(()=>false);
 const state=new Proxy({},{get:(_,k)=>deps.state[k],set:(_,k,v)=>{deps.state[k]=v;return true;}});
 const DAY_NAMES=Object.fromEntries(Core.DAYS.map(d=>[d.id,d.name]));
 const EXAM_TYPES={quiz:'اختبار قصير',monthly:'شهري',final:'نهائي',qudrat:'قدرات',tahsili:'تحصيلي',other:'أخرى'};
 let editingSessionId=null,editingExamId=null,editingGradeId=null,editingNoteId=null,editingCardId=null;
 let calendarCursor=null,calendarSelected=today(),noteQuery='',noteSubject='all',cardSubject='all',cardFlipped=false,cardQueueId=null;
+const NOTE_DRAFT_KEY='jadwaly-gulf-note-draft';
+let noteDraft=null;
+try{const raw=localStorage.getItem(NOTE_DRAFT_KEY);if(raw){const d=JSON.parse(raw);
+  if(d&&typeof d==='object')noteDraft={title:String(d.title||'').slice(0,140),subject:String(d.subject||'').slice(0,90),content:String(d.content||'').slice(0,5000)};}}catch(e){}
+function saveNoteDraft(d){noteDraft=d&&(d.title||d.subject||d.content)?d:null;
+  try{if(noteDraft)localStorage.setItem(NOTE_DRAFT_KEY,JSON.stringify(noteDraft));else localStorage.removeItem(NOTE_DRAFT_KEY);}catch(e){}}
 function fmtTime(time){const mins=Core.timeToMinutes(time);if(mins==null)return time||'—';let h=Math.floor(mins/60),m=mins%60;const s=h<12?'ص':'م';h=h%12||12;return `${h}:${String(m).padStart(2,'0')} ${s}`;}
 function fmtDay(date){return `${DAY_NAMES[Core.weekdayOfKey(date)]} ${date}`;}
 function subjects(){return [...new Set([...state.subjectPlan.map(s=>s.name),...state.lessons.map(l=>l.subject),...state.exams.map(e=>e.subject),...state.grades.map(g=>g.subject),...state.notes.map(n=>n.subject),...state.cards.map(c=>c.subject)].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar'));}
@@ -66,7 +73,7 @@ function renderSmart(app){
       <p class="muted small">إعادة التوليد تستبدل الجلسات المولّدة فقط وتحفظ اليدوية. عدد الجلسات لكل مادة يتناسب مع هدفها الأسبوعي ومدة الخطة، والأضعف أولوية أعلى.</p></form>
     </section>
     <section class="card"><h2>${editing?'تعديل جلسة':'إضافة جلسة يدوية'}</h2><form id="manualSessionForm">
-      <label class="field">المادة<input class="input" name="subject" list="subjectList" required maxlength="90" value="${esc(editing?.subject||'')}" placeholder="مثال: رياضيات"><datalist id="subjectList">${subjectOptions('')}</datalist></label>
+      <label class="field">المادة<input class="input" name="subject" list="subjectList" required maxlength="90" autocomplete="off" value="${esc(editing?.subject||'')}" placeholder="مثال: رياضيات"><datalist id="subjectList">${subjectOptions('')}</datalist></label>
       <div class="form-grid">
         <label class="field">النوع<select class="input" name="kind"><option value="study" ${editing?.kind!=='break'?'selected':''}>مذاكرة</option><option value="break" ${editing?.kind==='break'?'selected':''}>راحة</option></select></label>
         <label class="field">التاريخ<input class="input" name="date" type="date" required value="${esc(editing?.date||cfg.startDate)}"></label>
@@ -83,6 +90,9 @@ function renderSmart(app){
   </div>`;
   $('#smartSettingsForm').onsubmit=e=>{
     e.preventDefault();const f=new FormData(e.target);const action=e.submitter?.value||'generate';
+    if(Core.timeToMinutes(f.get('dayEnd'))==null||Core.timeToMinutes(f.get('dayStart'))==null||
+      Core.timeToMinutes(f.get('dayEnd'))<=Core.timeToMinutes(f.get('dayStart')))
+      return toast('نهاية اليوم يجب أن تكون بعد بدايته؛ عدّل النافذة الزمنية ثم حاول مجددًا.');
     let next=Core.normalizeSmartSettings({startDate:f.get('startDate'),durationDays:f.get('durationDays'),dayStart:f.get('dayStart'),
       dayEnd:f.get('dayEnd'),sessionMinutes:f.get('sessionMinutes'),breakMinutes:f.get('breakMinutes'),
       seed:action==='regenerate'?cfg.seed+1:cfg.seed},today());
@@ -105,6 +115,9 @@ function renderSmart(app){
   const cancel=$('#cancelSessionEdit');if(cancel)cancel.onclick=()=>{editingSessionId=null;render();};
   $('#manualSessionForm').onsubmit=e=>{
     e.preventDefault();const f=new FormData(e.target);const start=f.get('start'),minutes=+f.get('minutes');
+    if(!String(f.get('subject')||'').trim())return toast('اكتب اسم المادة.');
+    if(Core.timeToMinutes(start)==null||!isFinite(minutes)||minutes<5)return toast('تحقق من وقت بداية الجلسة ومدتها.');
+    if(Core.timeToMinutes(start)+minutes>1439)return toast('الجلسة تعبر منتصف الليل؛ قصّر مدتها أو قدّم بدايتها حتى تنتهي قبل 12 ليلًا.');
     const plan=state.subjectPlan.find(s=>s.name===String(f.get('subject')).trim());
     const candidate=Core.normalizeSmartSession({id:editing?.id||uid(),kind:f.get('kind'),subject:f.get('subject'),subjectId:plan?.id,
       date:f.get('date'),start,end:Core.minutesToTime(Core.timeToMinutes(start)+minutes),minutes,manual:true,color:f.get('color'),notes:f.get('notes')},0,today());
@@ -124,10 +137,10 @@ function renderPrint(app){
     'اختر يوميًا أو أسبوعيًا أو شهريًا وقالبًا خفيفًا، ثم اطبع أو احفظ PDF من المتصفح. المعاينة من بيانات المنظّم فقط: الدروس وجلسات المذاكرة والراحات.','معاينة قبل الطباعة')+`
   <section class="card no-print"><form id="printForm"><div class="form-grid">
     <label class="field">الفترة<select class="input" name="period">${[['day','يومي'],['week','أسبوعي'],['month','شهري']].map(x=>`<option value="${x[0]}" ${cfg.period===x[0]?'selected':''}>${x[1]}</option>`).join('')}</select></label>
-    <label class="field">القالب<select class="input" name="template">${[['classic','كلاسيكي'],['color','ملون'],['minimal','بسيط']].map(x=>`<option value="${x[0]}" ${cfg.template===x[0]?'selected':''}>${x[1]}</option>`).join('')}</select></label>
+    <label class="field">القالب<select class="input" name="template">${[['classic','كلاسيكي'],['color','ملون'],['minimal','بسيط'],['ocean','بحري'],['desert','صحراوي'],['palm','نخيل'],['royal','ملكي'],['mono','أحادي'],['soft','ناعم'],['bold','جريء']].map(x=>`<option value="${x[0]}" ${cfg.template===x[0]?'selected':''}>${x[1]}</option>`).join('')}</select></label>
     <label class="field">التاريخ<input class="input" name="date" type="date" required value="${cfg.date}"></label>
-    <label class="field">عنوان الجدول<input class="input" name="title" maxlength="100" value="${esc(cfg.title)}"></label>
-  </div><label class="field">عبارة تحفيزية<input class="input" name="phrase" maxlength="160" value="${esc(cfg.phrase)}"></label>
+    <label class="field">عنوان الجدول<input autocomplete="off" class="input" name="title" maxlength="100" value="${esc(cfg.title)}"></label>
+  </div><label class="field">عبارة تحفيزية<input autocomplete="off" class="input" name="phrase" maxlength="160" value="${esc(cfg.phrase)}"></label>
   <div class="row"><button class="btn secondary">تحديث المعاينة</button><button type="button" class="btn" id="printNow">طباعة / حفظ PDF</button></div>
   <p class="muted small">في نافذة الطباعة اختر «حفظ كـPDF» إن أردت ملفًا. القوالب خفيفة بلا صور.</p></form></section>
   <section class="print-sheet template-${cfg.template}" aria-label="معاينة الجدول للطباعة">
@@ -165,8 +178,8 @@ function renderExams(app){
     upcoming.length?`الأقرب بعد ${Core.dateDiffDays(today(),upcoming[0].date)} يوم`:'لا امتحانات قادمة')+`
   <div class="dashboard-grid">
     <section class="card"><h2>${editing?'تعديل امتحان':'امتحان جديد'}</h2><form id="examForm">
-      <label class="field">المادة<input class="input" name="subject" list="examSubjects" required maxlength="90" value="${esc(editing?.subject||'')}"><datalist id="examSubjects">${subjectOptions('')}</datalist></label>
-      <label class="field">عنوان / وصف<input class="input" name="title" maxlength="140" value="${esc(editing?.title||'')}" placeholder="مثال: الوحدة الثالثة"></label>
+      <label class="field">المادة<input class="input" name="subject" list="examSubjects" required maxlength="90" autocomplete="off" value="${esc(editing?.subject||'')}"><datalist id="examSubjects">${subjectOptions('')}</datalist></label>
+      <label class="field">عنوان / وصف<input autocomplete="off" class="input" name="title" maxlength="140" value="${esc(editing?.title||'')}" placeholder="مثال: الوحدة الثالثة"></label>
       <div class="form-grid"><label class="field">التاريخ<input class="input" name="date" type="date" required value="${esc(editing?.date||today())}"></label>
       <label class="field">الوقت (اختياري)<input class="input" name="time" type="time" value="${esc(editing?.time||'')}"></label>
       <label class="field">النوع<select class="input" name="type">${Object.entries(EXAM_TYPES).map(x=>`<option value="${x[0]}" ${editing?.type===x[0]?'selected':''}>${x[1]}</option>`).join('')}</select></label></div>
@@ -194,6 +207,7 @@ function renderExams(app){
   });
   const cancel=$('#cancelExamEdit');if(cancel)cancel.onclick=()=>{editingExamId=null;render();};
   $('#examForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);
+    if(!String(f.get('subject')||'').trim())return toast('اكتب اسم المادة.');
     const candidate=Core.normalizeExam({id:editing?.id||uid(),subject:f.get('subject'),title:f.get('title'),date:f.get('date'),time:f.get('time'),type:f.get('type'),notes:f.get('notes'),createdAt:editing?.createdAt||Date.now()},0,today());
     if(editing){state.tasks=state.tasks.filter(t=>!(String(t.sourceId||'').startsWith('exam-review-'+editing.id+'-')&&!t.done));state.exams=state.exams.map(x=>x.id===editing.id?candidate:x);}else state.exams.push(candidate);
     editingExamId=null;save();render();toast(editing?'تم تعديل الامتحان.':'تمت إضافة الامتحان.');
@@ -212,8 +226,8 @@ function renderGrades(app){
   </section>
   <div class="dashboard-grid">
     <section class="card"><h2>${editing?'تعديل درجة':'درجة جديدة'}</h2><form id="gradeForm">
-      <label class="field">المادة<input class="input" name="subject" list="gradeSubjects" required maxlength="90" value="${esc(editing?.subject||'')}"><datalist id="gradeSubjects">${subjectOptions('')}</datalist></label>
-      <label class="field">عنوان الاختبار<input class="input" name="title" maxlength="140" value="${esc(editing?.title||'')}" placeholder="مثال: اختبار الوحدة الأولى"></label>
+      <label class="field">المادة<input class="input" name="subject" list="gradeSubjects" required maxlength="90" autocomplete="off" value="${esc(editing?.subject||'')}"><datalist id="gradeSubjects">${subjectOptions('')}</datalist></label>
+      <label class="field">عنوان الاختبار<input autocomplete="off" class="input" name="title" maxlength="140" value="${esc(editing?.title||'')}" placeholder="مثال: اختبار الوحدة الأولى"></label>
       <div class="form-grid"><label class="field">الدرجة<input class="input" name="score" type="number" min="0" step="0.25" required value="${editing?.score??''}"></label>
       <label class="field">النهاية العظمى<input class="input" name="maxScore" type="number" min="0.25" step="0.25" required value="${editing?.maxScore??100}"></label>
       <label class="field">التاريخ<input class="input" name="date" type="date" required value="${esc(editing?.date||today())}"></label></div>
@@ -237,6 +251,7 @@ function renderGrades(app){
   app.querySelectorAll('[data-del-grade]').forEach(b=>b.onclick=()=>{state.grades=state.grades.filter(g=>g.id!==b.dataset.delGrade);if(editingGradeId===b.dataset.delGrade)editingGradeId=null;save();render();});
   const cancel=$('#cancelGradeEdit');if(cancel)cancel.onclick=()=>{editingGradeId=null;render();};
   $('#gradeForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);
+    if(!String(f.get('subject')||'').trim())return toast('اكتب اسم المادة.');
     const candidate=Core.normalizeGrade({id:editing?.id||uid(),subject:f.get('subject'),title:f.get('title'),score:f.get('score'),maxScore:f.get('maxScore'),date:f.get('date'),notes:f.get('notes')},0,today());
     const error=Core.validateGrade(candidate);if(error)return toast(error);
     if(editing)state.grades=state.grades.map(g=>g.id===editing.id?candidate:g);else state.grades.push(candidate);
@@ -256,7 +271,7 @@ function renderCalendar(app){
     <button type="button" class="btn secondary" id="calPrev" aria-label="الشهر السابق">‹ السابق</button>
     <h2>${monthName}</h2>
     <div class="row compact"><button type="button" class="btn secondary" id="calToday">اليوم</button><button type="button" class="btn secondary" id="calNext" aria-label="الشهر التالي">التالي ›</button></div></div>
-    <div class="calendar-weekdays">${Core.WEEK_ORDER.map(d=>`<span>${DAY_NAMES[d]}</span>`).join('')}</div>
+    <div class="calendar-weekdays">${Core.WEEK_ORDER.map(d=>`<span title="${DAY_NAMES[d]}">${Core.DAYS[d].short}</span>`).join('')}</div>
     <div class="calendar-grid" role="grid" aria-label="تقويم ${monthName}">
     ${cells.map(cell=>{const ev=Core.calendarEventsForDate(state,cell.date);const count=ev.lessons.length+ev.sessions.length+ev.exams.length+ev.tasks.length;
       return `<button type="button" role="gridcell" class="calendar-day ${cell.inMonth?'':'outside'} ${cell.date===today()?'today':''} ${cell.date===calendarSelected?'selected':''}" data-cal-day="${cell.date}" aria-pressed="${cell.date===calendarSelected}" aria-label="${fmtDay(cell.date)}، ${count} عنصر">
@@ -282,6 +297,9 @@ function renderCalendar(app){
 /* 6) الملاحظات */
 function renderNotes(app){
   const editing=state.notes.find(n=>n.id===editingNoteId);
+  const draft=editing?null:noteDraft;
+  const noteSubjectsList=[...new Set(state.notes.map(n=>n.subject).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar'));
+  if(noteSubject!=='all'&&!noteSubjectsList.includes(noteSubject))noteSubject='all';
   const q=noteQuery.trim().toLowerCase();
   const list=state.notes.filter(n=>(noteSubject==='all'||n.subject===noteSubject)&&(!q||(n.title+' '+n.subject+' '+n.content).toLowerCase().includes(q)))
     .sort((a,b)=>b.updatedAt-a.updatedAt);
@@ -289,15 +307,15 @@ function renderNotes(app){
     'عنوان ومادة ومحتوى، مع حفظ تلقائي أثناء الكتابة وبحث وتصفية حسب المادة.',`${state.notes.length} ملاحظة`)+`
   <div class="dashboard-grid">
     <section class="card"><h2>${editing?'تعديل ملاحظة':'ملاحظة جديدة'}</h2><form id="noteForm">
-      <label class="field">العنوان<input class="input" name="title" required maxlength="140" value="${esc(editing?.title||'')}" placeholder="مثال: قواعد التناظر"></label>
-      <label class="field">المادة<input class="input" name="subject" list="noteSubjects" maxlength="90" value="${esc(editing?.subject||'')}"><datalist id="noteSubjects">${subjectOptions('')}</datalist></label>
-      <label class="field">المحتوى<textarea class="input note-content" name="content" maxlength="5000" rows="9" placeholder="اكتب ملاحظتك هنا…">${esc(editing?.content||'')}</textarea></label>
-      <p class="muted small" id="noteSaveStatus" role="status">${editing?'يُحفظ تلقائيًا أثناء الكتابة.':'اضغط إضافة، وبعدها يُحفظ التعديل تلقائيًا.'}</p>
-      <div class="row"><button class="btn">${editing?'حفظ الآن':'إضافة ملاحظة'}</button>${editing?'<button type="button" class="btn secondary" id="cancelNoteEdit">إغلاق التعديل</button>':''}</div>
+      <label class="field">العنوان<input class="input" name="title" required maxlength="140" autocomplete="off" value="${esc(editing?.title||draft?.title||'')}" placeholder="مثال: قواعد التناظر"></label>
+      <label class="field">المادة<input class="input" name="subject" list="noteSubjects" maxlength="90" autocomplete="off" value="${esc(editing?.subject||draft?.subject||'')}"><datalist id="noteSubjects">${subjectOptions('')}</datalist></label>
+      <label class="field">المحتوى<textarea class="input note-content" name="content" maxlength="5000" rows="9" placeholder="اكتب ملاحظتك هنا…">${esc(editing?.content||draft?.content||'')}</textarea></label>
+      <p class="muted small" id="noteSaveStatus" role="status">${editing?'يُحفظ تلقائيًا أثناء الكتابة.':(draft?'مسودة محفوظة على هذا الجهاز؛ أكملها أو احذفها.':'تُحفظ مسودتك على هذا الجهاز أثناء الكتابة حتى تضيفها.')}</p>
+      <div class="row"><button class="btn">${editing?'حفظ الآن':'إضافة ملاحظة'}</button>${editing?'<button type="button" class="btn secondary" id="cancelNoteEdit">إغلاق التعديل</button>':(draft?'<button type="button" class="btn secondary" id="clearNoteDraft">حذف المسودة</button>':'')}</div>
     </form></section>
     <section class="card"><h2>ملاحظاتي (${list.length})</h2>
-      <div class="form-grid"><label class="field">بحث<input class="input" id="noteSearch" type="search" value="${esc(noteQuery)}" placeholder="ابحث في العنوان أو المحتوى"></label>
-      <label class="field">المادة<select class="input" id="noteSubjectFilter"><option value="all">كل المواد</option>${subjects().map(s=>`<option value="${esc(s)}" ${noteSubject===s?'selected':''}>${esc(s)}</option>`).join('')}</select></label></div>
+      <div class="form-grid"><label class="field">بحث<input class="input" id="noteSearch" type="search" autocomplete="off" value="${esc(noteQuery)}" placeholder="ابحث في العنوان أو المحتوى"></label>
+      <label class="field">المادة<select class="input" id="noteSubjectFilter"><option value="all">كل المواد</option>${noteSubjectsList.map(s=>`<option value="${esc(s)}" ${noteSubject===s?'selected':''}>${esc(s)}</option>`).join('')}</select></label></div>
       ${list.length?list.map(n=>`<article class="schedule-item"><span class="schedule-dot" aria-hidden="true"></span><div class="grow">
         <strong>${esc(n.title)}</strong> <span class="pill">${esc(n.subject)}</span>
         <div class="muted small">آخر حفظ: ${new Intl.DateTimeFormat('ar',{dateStyle:'medium',timeStyle:'short'}).format(new Date(n.updatedAt))}</div>
@@ -314,11 +332,18 @@ function renderNotes(app){
     state.notes=state.notes.map(n=>n.id===editing.id?candidate:n);save();
     const status=$('#noteSaveStatus');if(status)status.textContent='تم الحفظ تلقائيًا الآن ✓';
   };
-  if(editing)form.addEventListener('input',autosave);
+  form.addEventListener('input',()=>{
+    if(editing){autosave();return;}
+    const f=new FormData(form);
+    saveNoteDraft({title:String(f.get('title')||''),subject:String(f.get('subject')||''),content:String(f.get('content')||'')});
+    const status=$('#noteSaveStatus');if(status)status.textContent='مسودة محفوظة على هذا الجهاز ✓';
+  });
+  const clearDraft=$('#clearNoteDraft');if(clearDraft)clearDraft.onclick=()=>{saveNoteDraft(null);render();toast('حُذفت المسودة.');};
   form.onsubmit=e=>{e.preventDefault();const f=new FormData(form);
+    if(!String(f.get('title')||'').trim())return toast('اكتب عنوان الملاحظة.');
     const candidate=Core.normalizeNote({id:editing?.id||uid(),title:f.get('title'),subject:f.get('subject'),content:f.get('content'),
       createdAt:editing?.createdAt||Date.now(),updatedAt:Date.now()},0);
-    if(editing)state.notes=state.notes.map(n=>n.id===editing.id?candidate:n);else{state.notes.unshift(candidate);editingNoteId=candidate.id;}
+    if(editing)state.notes=state.notes.map(n=>n.id===editing.id?candidate:n);else{state.notes.unshift(candidate);editingNoteId=candidate.id;saveNoteDraft(null);}
     save();render();toast(editing?'تم حفظ الملاحظة.':'أُضيفت الملاحظة ويُحفظ تعديلها تلقائيًا.');
   };
   const cancel=$('#cancelNoteEdit');if(cancel)cancel.onclick=()=>{editingNoteId=null;render();};
@@ -331,6 +356,9 @@ function renderNotes(app){
 /* 7) البطاقات المتباعدة */
 function renderCards(app){
   const editing=state.cards.find(c=>c.id===editingCardId);
+  const cardSubjectsList=[...new Set(state.cards.map(c=>c.subject).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar'));
+  if(cardSubject!=='all'&&!cardSubjectsList.includes(cardSubject))cardSubject='all';
+  const visibleCards=state.cards.filter(c=>cardSubject==='all'||c.subject===cardSubject);
   const due=Core.dueCards(state.cards,today()).filter(c=>cardSubject==='all'||c.subject===cardSubject);
   if(!due.some(c=>c.id===cardQueueId))cardQueueId=due[0]?.id||null;
   const card=due.find(c=>c.id===cardQueueId)||due[0];
@@ -340,7 +368,7 @@ function renderCards(app){
     'سؤال وإجابة ومادة. «أعرف» يجدول البطاقة بعد أسبوع ثم تتضاعف المدة حتى 60 يومًا، و«أنسى» يعيدها غدًا.',
     `${due.length} للمراجعة اليوم`)+`
   <section class="card"><div class="row spread"><h2>مراجعة اليوم</h2>
-    <label class="field inline-field">المادة<select class="input" id="cardSubjectFilter"><option value="all">كل المواد</option>${subjects().map(s=>`<option value="${esc(s)}" ${cardSubject===s?'selected':''}>${esc(s)}</option>`).join('')}</select></label></div>
+    <label class="field inline-field">المادة<select class="input" id="cardSubjectFilter"><option value="all">كل المواد</option>${cardSubjectsList.map(s=>`<option value="${esc(s)}" ${cardSubject===s?'selected':''}>${esc(s)}</option>`).join('')}</select></label></div>
     ${card?`<p class="muted small">${esc(card.subject)} • مستحقة ${esc(card.dueDate)} • مرات معرفة ${card.reps} • نسيان ${card.lapses}</p>
       <button type="button" class="card flashcard" id="flashcard" aria-pressed="${cardFlipped}" aria-label="${cardFlipped?'الإجابة':'السؤال'}: ${esc(cardFlipped?card.back:card.front)}. اضغط لقلب البطاقة">
       ${esc(cardFlipped?card.back:card.front)}<small class="muted">اضغط لقلب البطاقة (${cardFlipped?'الإجابة':'السؤال'})</small></button>
@@ -349,22 +377,22 @@ function renderCards(app){
         <button type="button" class="btn secondary" id="cardSkip">تخطي الآن</button>
         <button type="button" class="btn" id="cardKnow">أعرف — بعد ${card.intervalDays?Math.min(60,Math.max(7,card.intervalDays*2)):7} أيام</button>
       </div>`:'<p class="muted">🎉 لا بطاقات مستحقة اليوم في هذا التصفية. أضف بطاقة أو راجع غلطاتك.</p>'}
-    ${importable.length?`<div class="row" style="margin-top:14px"><button type="button" class="btn secondary" id="importMistakes">تحويل ${importable.length} من غلطات القدرات/التحصيلي إلى بطاقات</button></div>`:''}
+    ${importable.length?(isPremium()?`<div class="row" style="margin-top:14px"><button type="button" class="btn secondary" id="importMistakes">تحويل ${importable.length} من غلطاتك إلى بطاقات</button></div>`:`<div class="row" style="margin-top:14px"><button type="button" class="btn gold" data-go="premium">★ تحويل غلطاتك (${importable.length}) إلى بطاقات — للبريميوم</button></div>`):''}
     <p class="muted small">خوارزمية بسيطة موثقة: معرفة أولى = 7 أيام، ثم مضاعفة المدة (14، 28…) بحد أقصى 60 يومًا؛ النسيان = غدًا وتصفير سلسلة المعرفة.</p>
   </section>
   <div class="dashboard-grid">
     <section class="card"><h2>${editing?'تعديل بطاقة':'بطاقة جديدة'}</h2><form id="cardForm">
       <label class="field">السؤال / الوجه<textarea class="input" name="front" required maxlength="500" rows="3">${esc(editing?.front||'')}</textarea></label>
       <label class="field">الإجابة / الظهر<textarea class="input" name="back" required maxlength="1000" rows="3">${esc(editing?.back||'')}</textarea></label>
-      <label class="field">المادة<input class="input" name="subject" list="cardSubjects" maxlength="90" value="${esc(editing?.subject||'')}"><datalist id="cardSubjects">${subjectOptions('')}</datalist></label>
+      <label class="field">المادة<input class="input" name="subject" list="cardSubjects" maxlength="90" autocomplete="off" value="${esc(editing?.subject||'')}"><datalist id="cardSubjects">${subjectOptions('')}</datalist></label>
       <div class="row"><button class="btn">${editing?'حفظ التعديل':'إضافة بطاقة'}</button>${editing?'<button type="button" class="btn secondary" id="cancelCardEdit">إلغاء</button>':''}</div>
     </form></section>
-    <section class="card"><h2>كل البطاقات (${state.cards.length})</h2>
-      ${state.cards.length?state.cards.slice().sort((a,b)=>a.dueDate.localeCompare(b.dueDate)).map(c=>`<article class="schedule-item"><span class="schedule-dot" aria-hidden="true"></span><div class="grow">
+    <section class="card"><h2>كل البطاقات (${visibleCards.length}${cardSubject==='all'?'':' من '+state.cards.length})</h2>
+      ${visibleCards.length?visibleCards.slice().sort((a,b)=>a.dueDate.localeCompare(b.dueDate)).map(c=>`<article class="schedule-item"><span class="schedule-dot" aria-hidden="true"></span><div class="grow">
         <strong>${esc(c.front)}</strong> <span class="pill">${esc(c.subject)}</span>
         <div class="muted small">الإجابة: ${esc(c.back)} • المراجعة القادمة: ${esc(c.dueDate)}${c.dueDate<=today()?' • مستحقة':''}</div></div>
         <div class="row compact"><button type="button" class="btn secondary small-btn" data-edit-card="${c.id}">تعديل</button>
-        <button type="button" class="btn secondary small-btn" data-del-card="${c.id}">حذف</button></div></article>`).join(''):'<p class="muted">لا بطاقات بعد.</p>'}
+        <button type="button" class="btn secondary small-btn" data-del-card="${c.id}">حذف</button></div></article>`).join(''):'<p class="muted">لا بطاقات في هذا التصفية.</p>'}
     </section>
   </div>`;
   $('#cardSubjectFilter').onchange=e=>{cardSubject=e.target.value;cardQueueId=null;cardFlipped=false;render();};
@@ -381,6 +409,7 @@ function renderCards(app){
   }
   const imp=$('#importMistakes');
   if(imp)imp.onclick=()=>{
+    if(!isPremium())return toast('تحويل الغلطات إلى بطاقات من مزايا البريميوم.');
     let added=0;
     for(const q of importable){
       const sourceId='mistake-'+q.id;
@@ -394,6 +423,7 @@ function renderCards(app){
   app.querySelectorAll('[data-del-card]').forEach(b=>b.onclick=()=>{state.cards=state.cards.filter(c=>c.id!==b.dataset.delCard);if(editingCardId===b.dataset.delCard)editingCardId=null;save();render();});
   const cancel=$('#cancelCardEdit');if(cancel)cancel.onclick=()=>{editingCardId=null;render();};
   $('#cardForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);
+    if(!String(f.get('front')||'').trim()||!String(f.get('back')||'').trim())return toast('اكتب سؤال البطاقة وإجابتها.');
     const candidate=Core.normalizeCard({...(editing||{}),id:editing?.id||uid(),front:f.get('front'),back:f.get('back'),subject:f.get('subject'),
       dueDate:editing?.dueDate||today()},0,today());
     if(editing)state.cards=state.cards.map(c=>c.id===editing.id?candidate:c);else state.cards.push(candidate);

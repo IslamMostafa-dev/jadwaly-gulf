@@ -27,3 +27,20 @@ main{padding-bottom:calc(48px + env(safe-area-inset-bottom))}
 .table-wrap:focus-visible{outline-offset:-3px}
 .secret-result .row code{min-width:min(220px,100%)}
 @media(forced-colors:active){:focus-visible{outline-color:Highlight}.btn,.card{border:1px solid ButtonText}}
+
+
+/* الربع الثالث: تناسق لوحة المالك */
+html{scroll-padding-top:24px}body{overflow-x:clip}
+main{width:100%;padding-inline:max(14px,env(safe-area-inset-left)) max(14px,env(safe-area-inset-right))}
+td.code,td .code{overflow-wrap:anywhere;word-break:break-all;max-width:280px}
+.stats{grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr))}
+textarea{resize:vertical;max-width:100%}
+@media(max-width:760px){main{padding-inline:max(10px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-right))}.topbar{flex-wrap:wrap}.badge{white-space:normal}}
+@media(max-width:420px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stat strong{font-size:27px}.card{padding:14px}table{min-width:560px}}
+@media(min-width:1024px){main{max-width:1240px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media print{.warning,.btn,.skip-link{display:none!important}body{background:#fff}main{max-width:none;padding:0}.card{box-shadow:none;break-inside:avoid}table{min-width:0;font-size:12px}@page{size:A4 landscape;margin:10mm}}
+
+/* ترقيم لوحة المالك */
+.pagination{margin-top:14px}
+.pagination .btn{min-height:44px}
+@media(max-width:420px){.pagination{justify-content:space-between}.pagination .btn{padding-inline:12px}}

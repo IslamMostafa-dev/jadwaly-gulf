@@ -65,14 +65,26 @@
     return track==='theoretical' ? {verbal:90,quant:30} : {verbal:66,quant:54};
   }
   function buildSimulation(questions, track, seed){
-    const counts=simulationCounts(track);
-    const verbal=seededShuffle(questions.filter(q=>q.type==='verbal'), seed||Date.now());
-    const quantPool=questions.filter(q=>q.type==='quant' && (track!=='theoretical' || q.skill!=='algebra'));
-    const quant=seededShuffle(quantPool, (seed||Date.now())+7919);
-    if(verbal.length<counts.verbal || quant.length<counts.quant){
-      throw new Error(`بنك الأسئلة غير كافٍ للمحاكاة: لفظي ${verbal.length}/${counts.verbal}، كمي ${quant.length}/${counts.quant}`);
+    const counts=simulationCounts(track), baseSeed=seed||Date.now();
+    const verbalSkills=['analogy','completion','contextual','reading','odd'];
+    const quantSkills=track==='theoretical'?['arithmetic','geometry','data','comparison']:['arithmetic','geometry','algebra','data','comparison'];
+    function quotas(total,skills){const q={},base=Math.floor(total/skills.length),extra=total%skills.length;skills.forEach((skill,i)=>q[skill]=base+(i<extra?1:0));return q;}
+    function pick(type,skills,total,offset){
+      const wanted=quotas(total,skills),selected=[];
+      skills.forEach((skill,i)=>{
+        const pool=seededShuffle(questions.filter(q=>q.type===type&&q.skill===skill),baseSeed+offset+i*7919);
+        if(pool.length<wanted[skill])throw new Error(`بنك الأسئلة غير كافٍ للمحاكاة في مهارة ${skill}: ${pool.length}/${wanted[skill]}`);
+        if(skill==='reading'){
+          const seen=new Set(),first=[],rest=[];
+          for(const q of pool){const passage=String(q.text).split(/\n\s*\n/)[0];if(seen.has(passage))rest.push(q);else{seen.add(passage);first.push(q);}}
+          selected.push(...first.concat(rest).slice(0,wanted[skill]));
+        }else selected.push(...pool.slice(0,wanted[skill]));
+      });
+      return selected;
     }
-    const selected=seededShuffle(verbal.slice(0,counts.verbal).concat(quant.slice(0,counts.quant)), (seed||Date.now())+104729);
+    const verbal=pick('verbal',verbalSkills,counts.verbal,0);
+    const quant=pick('quant',quantSkills,counts.quant,104729);
+    const selected=seededShuffle(verbal.concat(quant),baseSeed+209759);
     const sections=[];
     for(let i=0;i<5;i++) sections.push(selected.slice(i*24,(i+1)*24));
     return {track, counts, total:selected.length, sections};
@@ -80,8 +92,8 @@
   function makeCode(countryId, planId, randomPart){
     const c=countryById(countryId).id.toUpperCase();
     const p={monthly:'M',quarterly:'Q',yearly:'Y'}[planId]||'M';
-    const raw=(randomPart||Math.random().toString(36).slice(2,10)).toUpperCase().replace(/[^A-Z0-9]/g,'').padEnd(8,'0').slice(0,8);
-    return `JG-${c}${p}-${raw.slice(0,4)}-${raw.slice(4)}`;
+    const raw=(randomPart||Array.from({length:16},()=>'0123456789ABCDEF'[Math.floor(Math.random()*16)]).join('')).toUpperCase().replace(/[^A-Z0-9]/g,'').padEnd(16,'0').slice(0,16);
+    return `JG-${c}${p}-${raw.slice(0,4)}-${raw.slice(4,8)}-${raw.slice(8,12)}-${raw.slice(12)}`;
   }
   function normalizeCode(code){ return String(code||'').trim().toUpperCase().replace(/\s+/g,''); }
   function redeemCode(codes, input, countryId, now){
@@ -98,39 +110,159 @@
   function daysLeft(until, now){ return Math.ceil(((until||0)-(now||Date.now()))/86400000); }
   function shouldWarnExpiry(until, now){ const d=daysLeft(until,now); return d>0 && d<=2; }
 
+  const PRAYER_METHODS=[
+    {id:'auto',name:'تلقائي حسب الدولة',aladhan:null},
+    {id:'makkah',name:'أم القرى — مكة المكرمة',aladhan:4,fajr:18.5,ishaMinutes:90},
+    {id:'gulf',name:'منطقة الخليج',aladhan:8,fajr:19.5,isha:17.5},
+    {id:'dubai',name:'الإمارات — دبي',aladhan:16,fajr:18.2,isha:18.2},
+    {id:'kuwait',name:'الكويت',aladhan:9,fajr:18,isha:17.5},
+    {id:'qatar',name:'قطر',aladhan:10,fajr:18,ishaMinutes:90},
+    {id:'mwl',name:'رابطة العالم الإسلامي',aladhan:3,fajr:18,isha:17},
+    {id:'egypt',name:'الهيئة المصرية العامة للمساحة',aladhan:5,fajr:19.5,isha:17.5},
+    {id:'karachi',name:'جامعة العلوم الإسلامية — كراتشي',aladhan:1,fajr:18,isha:18},
+    {id:'isna',name:'أمريكا الشمالية ISNA',aladhan:2,fajr:15,isha:15}
+  ];
+  const DEFAULT_PRAYER_METHOD={sa:'makkah',ae:'dubai',kw:'kuwait',qa:'qatar',om:'gulf',bh:'gulf'};
+  function prayerMethod(countryId,methodId){
+    const wanted=!methodId||methodId==='auto'?DEFAULT_PRAYER_METHOD[countryId]||'gulf':methodId;
+    return PRAYER_METHODS.find(m=>m.id===wanted)||PRAYER_METHODS.find(m=>m.id==='gulf');
+  }
+  function formatPrayerMinutes(total){
+    if(total==null||!isFinite(total))return '--:--';
+    total=((Math.round(total)%1440)+1440)%1440;
+    const h=Math.floor(total/60),m=total%60,suffix=h<12?'ص':'م';
+    return `${h%12||12}:${String(m).padStart(2,'0')} ${suffix}`;
+  }
+  function prayerMinutesValue(value){
+    if(Number.isFinite(value))return value;
+    const m=/^(\d{1,2}):(\d{2})(?:\s*([صم]))?$/.exec(String(value||'').trim());
+    if(!m)return null;
+    let h=+m[1];const min=+m[2];
+    if(m[3]==='م'&&h<12)h+=12;if(m[3]==='ص'&&h===12)h=0;
+    return h*60+min;
+  }
   // Approximate prayer calculation (solar position), used only as offline fallback.
-  function prayerTimes(countryId, date, cityId){
+  function prayerTimes(countryId, date, cityId, options={}){
     const country=countryById(countryId); const city=cityById(countryId,cityId); const c={...country,...city}; const d=date||new Date();
+    const method=prayerMethod(countryId,options.method);
+    const asrSchool=options.asr==='hanafi'?'hanafi':'standard';
     const rad=Math.PI/180, deg=180/Math.PI;
     const start=new Date(d.getFullYear(),0,0);
     const doy=Math.floor((d-start)/86400000);
     const decl=-23.44*Math.cos(rad*(360/365)*(doy+10));
     const b=rad*(360/365)*(doy-81);
-    const eot=9.87*Math.sin(2*b)-7.53*Math.cos(b)-1.5*Math.sin(b); // minutes
+    const eot=9.87*Math.sin(2*b)-7.53*Math.cos(b)-1.5*Math.sin(b);
     const noon=12 + c.tz - c.lon/15 - eot/60;
     function hourAngle(altDeg){
       const cosH=(Math.sin(rad*altDeg)-Math.sin(rad*c.lat)*Math.sin(rad*decl))/(Math.cos(rad*c.lat)*Math.cos(rad*decl));
-      if(cosH<-1||cosH>1) return null;
+      if(cosH<-1||cosH>1)return null;
       return deg*Math.acos(cosH)/15;
     }
-    function fmt(hours){
-      if(hours==null||!isFinite(hours)) return '--:--';
-      hours=((hours%24)+24)%24;
-      let h=Math.floor(hours), m=Math.round((hours-h)*60);
-      if(m===60){h=(h+1)%24;m=0;}
-      const suffix=h<12?'ص':'م'; const h12=h%12||12;
-      return `${h12}:${String(m).padStart(2,'0')} ${suffix}`;
-    }
-    const fajrA=hourAngle(-18.5), sunriseA=hourAngle(-0.833), maghribA=hourAngle(-0.833), ishaA=hourAngle(-17.5);
-    const asrAlt=deg*Math.atan(1/(1+Math.tan(rad*Math.abs(c.lat-decl))));
+    const mins=hours=>hours==null||!isFinite(hours)?null:Math.round((((hours%24)+24)%24)*60);
+    const fajrA=hourAngle(-(method.fajr||18)), sunriseA=hourAngle(-0.833), maghribA=hourAngle(-0.833);
+    const ishaA=method.ishaMinutes?null:hourAngle(-(method.isha||17.5));
+    const shadowFactor=asrSchool==='hanafi'?2:1;
+    const asrAlt=deg*Math.atan(1/(shadowFactor+Math.tan(rad*Math.abs(c.lat-decl))));
     const asrA=hourAngle(asrAlt);
+    const minutes={
+      fajr:mins(noon-fajrA),sunrise:mins(noon-sunriseA),dhuhr:mins(noon+2/60),
+      asr:mins(noon+asrA),maghrib:mins(noon+maghribA),
+      isha:method.ishaMinutes?mins(noon+maghribA+method.ishaMinutes/60):mins(noon+ishaA)
+    };
+    const out={minutes,source:'حساب تقريبي محلي',city:city.name,cityId:city.id,timezone:country.timezone,
+      methodId:method.id,methodName:method.name,asrSchool,
+      accuracy:'تقريبي محلي؛ قد يختلف عن تقويم المدينة/المسجد بدقائق حسب الطريقة والارتفاع والتقريب.'};
+    for(const k of Object.keys(minutes))out[k]=formatPrayerMinutes(minutes[k]);
+    return out;
+  }
+  const PRAYER_NAMES={fajr:'الفجر',sunrise:'الشروق',dhuhr:'الظهر',asr:'العصر',maghrib:'المغرب',isha:'العشاء'};
+  function nextPrayer(data,now,tomorrowData){
+    const at=now instanceof Date?now:new Date(now||Date.now());
+    const current=at.getHours()*60+at.getMinutes()+at.getSeconds()/60;
+    const entries=Object.keys(PRAYER_NAMES).filter(id=>id!=='sunrise').map(id=>({id,name:PRAYER_NAMES[id],
+      minutes:data?.minutes?.[id]??prayerMinutesValue(data?.[id])})).filter(x=>x.minutes!=null).sort((a,b)=>a.minutes-b.minutes);
+    const upcoming=entries.find(x=>x.minutes>current);
+    if(upcoming)return {...upcoming,tomorrow:false,remainingMinutes:Math.max(0,Math.ceil(upcoming.minutes-current)),time:formatPrayerMinutes(upcoming.minutes)};
+    const fajr=tomorrowData?.minutes?.fajr??prayerMinutesValue(tomorrowData?.fajr)??entries.find(x=>x.id==='fajr')?.minutes??300;
+    return {id:'fajr',name:'الفجر',minutes:fajr,tomorrow:true,
+      remainingMinutes:Math.max(0,Math.ceil(1440-current+fajr)),time:formatPrayerMinutes(fajr)};
+  }
+  function normalizePreferences(raw={}){
+    raw=raw&&typeof raw==='object'?raw:{};
+    const prayer=raw.prayer&&typeof raw.prayer==='object'?raw.prayer:{};
+    const notifications=raw.notifications&&typeof raw.notifications==='object'?raw.notifications:{};
+    const zaghlool=raw.zaghlool&&typeof raw.zaghlool==='object'?raw.zaghlool:{};
+    const appearance=raw.appearance&&typeof raw.appearance==='object'?raw.appearance:{};
+    const clampLocal=(n,a,b,f)=>Math.min(b,Math.max(a,Number.isFinite(+n)?+n:f));
     return {
-      fajr:fmt(noon-fajrA), sunrise:fmt(noon-sunriseA), dhuhr:fmt(noon+2/60),
-      asr:fmt(noon+asrA), maghrib:fmt(noon+maghribA), isha:fmt(noon+ishaA),
-      source:'حساب تقريبي محلي', city:city.name, cityId:city.id, timezone:country.timezone
+      prayer:{
+        method:PRAYER_METHODS.some(m=>m.id===prayer.method)?prayer.method:'auto',
+        asr:prayer.asr==='hanafi'?'hanafi':'standard',
+        reminderMinutes:Math.round(clampLocal(prayer.reminderMinutes,0,60,10)),
+        notify:!!prayer.notify
+      },
+      notifications:{
+        enabled:!!notifications.enabled,
+        lessons:notifications.lessons!==false,tasks:notifications.tasks!==false,
+        exams:notifications.exams!==false,prayer:notifications.prayer!==false,
+        leadMinutes:Math.round(clampLocal(notifications.leadMinutes,0,180,15))
+      },
+      zaghlool:{
+        show:zaghlool.show!==false,
+        position:['home','floating','more'].includes(zaghlool.position)?zaghlool.position:'home',
+        messages:zaghlool.messages!==false
+      },
+      appearance:{
+        mode:['system','light','dark'].includes(appearance.mode)?appearance.mode:'system',
+        countryTheme:appearance.countryTheme!==false
+      }
     };
   }
-
+  function premiumStatus(state={},now=Date.now()){
+    const until=+state.premiumUntil||0,trialUntil=+state.trialUntil||0;
+    const activeUntil=Math.max(until,trialUntil);
+    return {active:activeUntil>now,until:activeUntil,paidUntil:until,trialUntil,
+      trialActive:trialUntil>now&&trialUntil>=until,trialUsed:!!state.trialUsed||!!state.trialStartedAt,
+      daysLeft:activeUntil>now?daysLeft(activeUntil,now):0};
+  }
+  function startPremiumTrial(state={},now=Date.now(),days=3){
+    if(premiumStatus(state,now).trialUsed)return {ok:false,error:'استُخدمت التجربة المجانية من قبل على هذه البيانات.'};
+    const until=now+Math.max(1,Math.min(14,days))*86400000;
+    return {ok:true,trialStartedAt:now,trialUntil:until,trialUsed:true,premiumUntil:Math.max(+state.premiumUntil||0,until)};
+  }
+  function notificationEvents(state={},now=new Date(),prayer=null,tomorrowPrayer=null){
+    const at=now instanceof Date?now:new Date(now);const todayKey=localDateKey(at);
+    const tomorrowKey=addDaysKey(todayKey,1);const lead=normalizePreferences(state.preferences).notifications.leadMinutes;
+    const events=[];const atMinutes=(dateKey,time)=>{const d=parseDateKey(dateKey);const mins=timeToMinutes(time);if(!d||mins==null)return null;d.setHours(Math.floor(mins/60),mins%60,0,0);return d;};
+    for(const lesson of state.lessons||[])for(const [dateKey,day] of [[todayKey,at.getDay()],[tomorrowKey,(at.getDay()+1)%7]]){
+      if(!(lesson.days||[]).includes(day))continue;const when=atMinutes(dateKey,lesson.start);if(!when)continue;
+      events.push({id:`lesson-${lesson.id}-${dateKey}`,type:'lesson',title:'درس قريب: '+lesson.subject,
+        body:`يبدأ ${lesson.start}${lesson.location?' • '+lesson.location:''}`,at:when.getTime()-lead*60000,eventAt:when.getTime()});
+    }
+    for(const task of state.tasks||[]){if(task.done||!task.dueTime)continue;const when=atMinutes(task.dueDate,task.dueTime);if(!when)continue;
+      events.push({id:`task-${task.id}-${task.dueDate}-${task.dueTime}`,type:'task',title:'مهمة قريبة: '+task.title,
+        body:(task.subject||'مهمة')+' • الاستحقاق '+task.dueTime,at:when.getTime()-lead*60000,eventAt:when.getTime()});}
+    for(const exam of state.exams||[]){const when=atMinutes(exam.date,exam.time||'08:00');if(!when)continue;
+      events.push({id:`exam-${exam.id}-${exam.date}`,type:'exam',title:'امتحان قريب: '+exam.subject,
+        body:(exam.title||'امتحان')+' • '+exam.date+(exam.time?' '+exam.time:''),at:when.getTime()-Math.max(lead,60)*60000,eventAt:when.getTime()});}
+    const pref=normalizePreferences(state.preferences);
+    if(prayer&&(pref.prayer.notify||pref.notifications.prayer)){
+      const dayStart=parseDateKey(todayKey);dayStart.setHours(0,0,0,0);
+      const prayerEvent=(id,minutes,dateKey,dayOffset)=>{
+        if(minutes==null||!isFinite(minutes))return;
+        const eventAt=dayStart.getTime()+dayOffset*86400000+minutes*60000;
+        events.push({id:`prayer-${id}-${dateKey}`,type:'prayer',
+          title:'صلاة '+PRAYER_NAMES[id],body:`${dayOffset?'غدًا ':''}${formatPrayerMinutes(minutes)} • ${prayer.city||''}`,
+          at:eventAt-pref.prayer.reminderMinutes*60000,eventAt});
+      };
+      for(const id of Object.keys(PRAYER_NAMES)){
+        if(id==='sunrise')continue;
+        prayerEvent(id,prayer.minutes?.[id]??prayerMinutesValue(prayer[id]),todayKey,0);
+      }
+      prayerEvent('fajr',tomorrowPrayer?.minutes?.fajr??prayerMinutesValue(tomorrowPrayer?.fajr),tomorrowKey,1);
+    }
+    return events.filter(e=>e.eventAt>=at.getTime()-10*60000).sort((a,b)=>a.at-b.at);
+  }
 
   /* المنظّم: دروس ومهام وخطة مواد (منطق نقي قابل للاختبار) */
   const DAYS=[
@@ -171,8 +303,8 @@
   function normalizeLesson(raw,index,fallbackDay){
     raw=raw&&typeof raw==='object'?raw:{};
     const start=timeToMinutes(raw.start||raw.time)!=null?(raw.start||raw.time):'16:00';
-    let end=raw.end||minutesToTime(timeToMinutes(start)+60);
-    if(timeToMinutes(end)==null||timeToMinutes(end)<=timeToMinutes(start))end=minutesToTime(timeToMinutes(start)+60);
+    let end=raw.end||minutesToTime(Math.min(1439,timeToMinutes(start)+60));
+    if(timeToMinutes(end)==null||timeToMinutes(end)<=timeToMinutes(start))end=minutesToTime(Math.min(1439,timeToMinutes(start)+60));
     return {
       id:cleanText(raw.id,80)||`lesson-${index+1}`,
       subject:cleanText(raw.subject,90)||'درس',
@@ -231,7 +363,10 @@
     const grades=dedupe((Array.isArray(src.grades)?src.grades:[]).map((g,i)=>normalizeGrade(g,i,todayKey)),'grade');
     const notes=dedupe((Array.isArray(src.notes)?src.notes:[]).map((n,i)=>normalizeNote(n,i)),'note');
     const smartSessions=dedupe((Array.isArray(src.smartSessions)?src.smartSessions:[]).map((x,i)=>normalizeSmartSession(x,i,todayKey)),'smart');
-    return {...src,schemaVersion:3,profileName:cleanText(src.profileName,60),lessons,tasks,subjectPlan,focusHistory,focusSettings,
+    return {...src,schemaVersion:4,profileName:cleanText(src.profileName,60),preferences:normalizePreferences(src.preferences),
+      trialUsed:!!src.trialUsed||!!src.trialStartedAt,trialStartedAt:+src.trialStartedAt||0,trialUntil:+src.trialUntil||0,
+      notificationLog:(Array.isArray(src.notificationLog)?src.notificationLog:[]).filter(x=>typeof x==='string').slice(-200),
+      lessons,tasks,subjectPlan,focusHistory,focusSettings,
       cards,exams,grades,notes,smartSessions,smartSettings:normalizeSmartSettings(src.smartSettings,todayKey),
       printSettings:normalizePrintSettings(src.printSettings,todayKey),
       focusSessions:Math.max(0,Math.round(+src.focusSessions)||0),
@@ -351,9 +486,10 @@
     raw=raw&&typeof raw==='object'?raw:{};
     const date=parseDateKey(raw.date)?raw.date:todayKey;
     const start=timeToMinutes(raw.start)!=null?raw.start:'16:00';
-    const minutes=Math.round(clamp(raw.minutes??25,5,480));
-    let end=timeToMinutes(raw.end)!=null?raw.end:minutesToTime(timeToMinutes(start)+minutes);
-    if(timeToMinutes(end)<=timeToMinutes(start))end=minutesToTime(timeToMinutes(start)+minutes);
+    const startMins=timeToMinutes(start);
+    const minutes=Math.max(1,Math.min(Math.round(clamp(raw.minutes??25,5,480)),1439-startMins));
+    let end=timeToMinutes(raw.end)!=null?raw.end:minutesToTime(startMins+minutes);
+    if(timeToMinutes(end)<=startMins||timeToMinutes(end)>startMins+minutes)end=minutesToTime(startMins+minutes);
     return {id:cleanText(raw.id,80)||`smart-${index+1}`,kind:raw.kind==='break'?'break':'study',
       subjectId:cleanText(raw.subjectId,80)||undefined,subject:cleanText(raw.subject,90)||(raw.kind==='break'?'راحة':'مذاكرة'),
       date,start,end,minutes:Math.max(5,timeToMinutes(end)-timeToMinutes(start)),
@@ -405,7 +541,7 @@
   function normalizePrintSettings(raw,todayKey){
     raw=raw&&typeof raw==='object'?raw:{};
     return {period:['day','week','month'].includes(raw.period)?raw.period:'week',
-      template:['classic','color','minimal'].includes(raw.template)?raw.template:'color',
+      template:['classic','color','minimal','ocean','desert','palm','royal','mono','soft','bold'].includes(raw.template)?raw.template:'color',
       date:parseDateKey(raw.date)?raw.date:todayKey,
       title:cleanText(raw.title,100)||'جدول المذاكرة',
       phrase:cleanText(raw.phrase,160)||'خطوة صغيرة كل يوم تصنع فرقًا كبيرًا.'};
@@ -585,5 +721,5 @@
     return defs.map(([id,icon,name,description,unlocked])=>({id,icon,name,description,unlocked}));
   }
 
-  return {COUNTRIES,PLANS,SKILLS,TAHSILI_SUBJECTS,countryById,cityById,priceLabel,seededShuffle,simulationCounts,buildSimulation,makeCode,normalizeCode,redeemCode,daysLeft,shouldWarnExpiry,prayerTimes,DAYS,WEEK_ORDER,localDateKey,parseDateKey,addDaysKey,weekdayOfKey,timeToMinutes,minutesToTime,normalizeLesson,normalizeTask,normalizeSubjectPlan,migratePlannerState,lessonsForDay,lessonConflicts,allLessonConflicts,freeSlots,sortTasks,subjectPriority,distributeSubjectSessions,dashboardStats,achievements,dateDiffDays,normalizeSmartSettings,normalizeSmartSession,normalizeExam,normalizeGrade,validateGrade,normalizeNote,normalizeCard,normalizePrintSettings,smartSessionConflicts,generateSmartSchedule,examReviewDates,gradePercentage,gradeStats,scheduleCardReview,dueCards,calendarMonth,calendarEventsForDate,printScheduleDays};
+  return {COUNTRIES,PLANS,SKILLS,TAHSILI_SUBJECTS,PRAYER_METHODS,PRAYER_NAMES,countryById,cityById,priceLabel,seededShuffle,simulationCounts,buildSimulation,makeCode,normalizeCode,redeemCode,daysLeft,shouldWarnExpiry,prayerMethod,prayerTimes,nextPrayer,formatPrayerMinutes,normalizePreferences,premiumStatus,startPremiumTrial,notificationEvents,DAYS,WEEK_ORDER,localDateKey,parseDateKey,addDaysKey,weekdayOfKey,timeToMinutes,minutesToTime,normalizeLesson,normalizeTask,normalizeSubjectPlan,migratePlannerState,lessonsForDay,lessonConflicts,allLessonConflicts,freeSlots,sortTasks,subjectPriority,distributeSubjectSessions,dashboardStats,achievements,dateDiffDays,normalizeSmartSettings,normalizeSmartSession,normalizeExam,normalizeGrade,validateGrade,normalizeNote,normalizeCard,normalizePrintSettings,smartSessionConflicts,generateSmartSchedule,examReviewDates,gradePercentage,gradeStats,scheduleCardReview,dueCards,calendarMonth,calendarEventsForDate,printScheduleDays};
 });

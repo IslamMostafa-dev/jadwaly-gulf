@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex,nofollow">
   <title>لوحة مالك جدولي Plus — دول الخليج</title>
-  <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="../icons/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png" sizes="180x180">
   <link rel="stylesheet" href="admin.css">
 </head>
 <body>
@@ -22,19 +23,19 @@
   <main id="main" tabindex="-1">
     <section class="card warning">
       <h2>اتصال آمن</h2>
-      <p id="keyHint">أدخل مفتاح المالك ورمز TOTP إن فُعّل لجلستك الحالية فقط. لا تحفظهما اللوحة في المتصفح، ويختفيان عند إغلاق/تحديث الصفحة أو الضغط على «مسح المفتاح». استخدم HTTPS في الإنتاج ولا تشارك المفتاح أو سر TOTP.</p>
+      <p id="keyHint">أدخل مفتاح المالك ورمز TOTP لإنشاء جلسة مالك قصيرة (10 دقائق) في ذاكرة الصفحة والخادم فقط. لا تحفظ اللوحة المفتاح أو الرمز أو الجلسة في المتصفح، وتختفي عند إغلاق/تحديث الصفحة أو الضغط على «مسح المفتاح». عنوان API يجب أن يكون HTTPS، ولا يُقبل HTTP إلا لـlocalhost. لا تشارك المفتاح أو سر TOTP.</p>
       <form id="connectForm" class="grid-form">
         <label>عنوان الخادم API
           <input id="apiBase" class="code" type="url" inputmode="url" autocomplete="off" spellcheck="false" dir="ltr" placeholder="https://api.example.com">
         </label>
         <label>مفتاح المالك
-          <input id="adminKey" type="password" autocomplete="off" spellcheck="false" dir="ltr" required placeholder="ADMIN_KEY" aria-describedby="keyHint">
+          <input id="adminKey" type="password" autocomplete="off" spellcheck="false" dir="ltr" placeholder="ADMIN_KEY" aria-describedby="keyHint">
         </label>
         <label>رمز التحقق الثنائي TOTP (إن فُعّل على الخادم)
           <input id="adminTotp" class="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" dir="ltr" placeholder="123456" title="ستة أرقام" aria-describedby="keyHint">
         </label>
         <div class="row">
-          <button class="btn" type="submit">اتصال وتحميل البيانات</button>
+          <button class="btn" id="connectBtn" type="submit">اتصال وتحميل البيانات</button>
           <button class="btn secondary" id="clearKey" type="button">مسح المفتاح</button>
         </div>
       </form>
@@ -85,7 +86,7 @@
       </section>
 
       <section class="card">
-        <h2>منح بريميوم / رمز استعادة</h2>
+        <h2>منح بريميوم / رموز الحساب</h2>
         <form id="premiumForm" class="stack">
           <label>المستخدم
             <select id="premiumUser" required><option value="">حمّل البيانات أولًا</option></select>
@@ -96,6 +97,7 @@
           <div class="row">
             <button class="btn" type="submit">منح بريميوم</button>
             <button class="btn secondary" id="resetTokenBtn" type="button">إصدار رمز استعادة كلمة مرور</button>
+            <button class="btn secondary" id="verifyTokenBtn" type="button">إصدار رمز تحقق بريد</button>
           </div>
         </form>
         <div id="resetTokenResult" class="secret-result" role="status" hidden>
@@ -103,6 +105,12 @@
           <div class="row"><code id="resetTokenValue"></code><button class="btn secondary" id="copyResetToken" type="button">نسخ</button></div>
           <small>سلّمه لصاحب الحساب فقط عبر قناة موثوقة.</small>
         </div>
+        <div id="verifyTokenResult" class="secret-result" role="status" hidden>
+          <strong>رمز تحقق البريد — يظهر مرة واحدة وصالح 24 ساعة:</strong>
+          <div class="row"><code id="verifyTokenValue"></code><button class="btn secondary" id="copyVerifyToken" type="button">نسخ</button></div>
+          <small>سلّمه لصاحب الحساب فقط عبر قناة موثوقة، ثم يدخله وهو مسجل الدخول.</small>
+        </div>
+        <p class="muted">قائمة المستخدمين هنا من صفحة المستخدمين الحالية؛ استخدم ترقيم جدول المستخدمين للوصول لغيرهم.</p>
         <hr>
         <h3>النسخ الاحتياطي</h3>
         <p class="muted">ينشئ نسخة على خادم التطبيق. انسخها دوريًا إلى مكان خارجي مشفر واختبر الاستعادة.</p>
@@ -116,14 +124,24 @@
         <thead><tr><th scope="col">البريد</th><th scope="col">الاسم</th><th scope="col">الدولة</th><th scope="col">البريد موثق</th><th scope="col">بريميوم حتى</th><th scope="col">تاريخ التسجيل</th></tr></thead>
         <tbody id="usersBody"><tr><td colspan="6" class="muted">لا بيانات بعد. اتصل بالخادم لتحميلها.</td></tr></tbody>
       </table></div>
+      <div class="row spread pagination" aria-label="ترقيم المستخدمين">
+        <button class="btn secondary" type="button" data-page-prev="users">السابق</button>
+        <span id="usersPageInfo" class="muted">—</span>
+        <button class="btn secondary" type="button" data-page-next="users">التالي</button>
+      </div>
     </section>
 
     <section class="card">
-      <h2>الطلبات</h2>
+      <div class="row spread"><h2>الطلبات</h2><button class="btn secondary" data-refresh type="button">تحديث</button></div>
       <div class="table-wrap" tabindex="0" role="region" aria-label="جدول الطلبات"><table>
         <thead><tr><th scope="col">الوقت</th><th scope="col">البريد</th><th scope="col">الدولة/الخطة</th><th scope="col">المبلغ</th><th scope="col">طريقة التفعيل</th></tr></thead>
         <tbody id="ordersBody"><tr><td colspan="5" class="muted">لا بيانات بعد. اتصل بالخادم لتحميلها.</td></tr></tbody>
       </table></div>
+      <div class="row spread pagination" aria-label="ترقيم الطلبات">
+        <button class="btn secondary" type="button" data-page-prev="orders">السابق</button>
+        <span id="ordersPageInfo" class="muted">—</span>
+        <button class="btn secondary" type="button" data-page-next="orders">التالي</button>
+      </div>
     </section>
 
     <section class="card">
@@ -133,6 +151,11 @@
         <thead><tr><th scope="col">الوقت</th><th scope="col">الفعل</th><th scope="col">الفاعل</th><th scope="col">الهدف</th><th scope="col">تفاصيل آمنة</th></tr></thead>
         <tbody id="auditBody"><tr><td colspan="5" class="muted">لا بيانات بعد. اتصل بالخادم لتحميلها.</td></tr></tbody>
       </table></div>
+      <div class="row spread pagination" aria-label="ترقيم سجل التدقيق">
+        <button class="btn secondary" type="button" data-page-prev="audit">السابق</button>
+        <span id="auditPageInfo" class="muted">—</span>
+        <button class="btn secondary" type="button" data-page-next="audit">التالي</button>
+      </div>
     </section>
 
     <section class="card">
@@ -142,6 +165,11 @@
         <thead><tr><th scope="col">التلميح</th><th scope="col">الدولة/الخطة</th><th scope="col">السعر</th><th scope="col">الاستخدام</th><th scope="col">المصدر</th><th scope="col">آخر استخدام</th></tr></thead>
         <tbody id="codesBody"><tr><td colspan="6" class="muted">لا بيانات بعد. اتصل بالخادم لتحميلها.</td></tr></tbody>
       </table></div>
+      <div class="row spread pagination" aria-label="ترقيم الأكواد">
+        <button class="btn secondary" type="button" data-page-prev="codes">السابق</button>
+        <span id="codesPageInfo" class="muted">—</span>
+        <button class="btn secondary" type="button" data-page-next="codes">التالي</button>
+      </div>
     </section>
   </main>
   <script src="admin.js"></script>
