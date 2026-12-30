@@ -131,5 +131,213 @@
     };
   }
 
-  return {COUNTRIES,PLANS,SKILLS,TAHSILI_SUBJECTS,countryById,cityById,priceLabel,seededShuffle,simulationCounts,buildSimulation,makeCode,normalizeCode,redeemCode,daysLeft,shouldWarnExpiry,prayerTimes};
+
+  /* المنظّم: دروس ومهام وخطة مواد (منطق نقي قابل للاختبار) */
+  const DAYS=[
+    {id:0,name:'الأحد',short:'أحد'},{id:1,name:'الاثنين',short:'اثنين'},{id:2,name:'الثلاثاء',short:'ثلاثاء'},
+    {id:3,name:'الأربعاء',short:'أربعاء'},{id:4,name:'الخميس',short:'خميس'},{id:5,name:'الجمعة',short:'جمعة'},
+    {id:6,name:'السبت',short:'سبت'}
+  ];
+  const WEEK_ORDER=[6,0,1,2,3,4,5];
+  const DAY_BY_NAME=Object.fromEntries(DAYS.map(d=>[d.name,d.id]));
+  const clamp=(n,a,b)=>Math.min(b,Math.max(a,Number.isFinite(+n)?+n:a));
+  const cleanText=(v,max=120)=>String(v??'').trim().slice(0,max);
+  function localDateKey(date){
+    const d=date instanceof Date?date:new Date(date||Date.now());
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  }
+  function parseDateKey(key){
+    const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key||''));
+    if(!m)return null; const d=new Date(+m[1],+m[2]-1,+m[3]);
+    return localDateKey(d)===key?d:null;
+  }
+  function addDaysKey(key,days){const d=parseDateKey(key)||new Date();d.setDate(d.getDate()+days);return localDateKey(d);}
+  function weekdayOfKey(key){const d=parseDateKey(key);return d?d.getDay():new Date().getDay();}
+  function timeToMinutes(time){
+    const m=/^(\d{1,2}):(\d{2})$/.exec(String(time||'')); if(!m)return null;
+    const h=+m[1],min=+m[2]; return h>=0&&h<24&&min>=0&&min<60?h*60+min:null;
+  }
+  function minutesToTime(mins){
+    mins=((Math.round(mins)%1440)+1440)%1440;
+    return `${String(Math.floor(mins/60)).padStart(2,'0')}:${String(mins%60).padStart(2,'0')}`;
+  }
+  function normalizeDays(days,legacyDay,fallbackDay){
+    let out=[];
+    if(Array.isArray(days))out=days.map(Number).filter(d=>Number.isInteger(d)&&d>=0&&d<=6);
+    if(!out.length&&legacyDay in DAY_BY_NAME)out=[DAY_BY_NAME[legacyDay]];
+    if(!out.length&&Number.isInteger(fallbackDay))out=[fallbackDay];
+    return [...new Set(out)].sort((a,b)=>WEEK_ORDER.indexOf(a)-WEEK_ORDER.indexOf(b));
+  }
+  function normalizeLesson(raw,index,fallbackDay){
+    raw=raw&&typeof raw==='object'?raw:{};
+    const start=timeToMinutes(raw.start||raw.time)!=null?(raw.start||raw.time):'16:00';
+    let end=raw.end||minutesToTime(timeToMinutes(start)+60);
+    if(timeToMinutes(end)==null||timeToMinutes(end)<=timeToMinutes(start))end=minutesToTime(timeToMinutes(start)+60);
+    return {
+      id:cleanText(raw.id,80)||`lesson-${index+1}`,
+      subject:cleanText(raw.subject,90)||'درس',
+      teacher:cleanText(raw.teacher,90), location:cleanText(raw.location,90),
+      days:normalizeDays(raw.days,raw.day,fallbackDay), start, end,
+      color:/^#[0-9a-f]{6}$/i.test(raw.color||'')?raw.color:'#0b6e5d',
+      notes:cleanText(raw.notes,240), sourceId:cleanText(raw.sourceId,120)||undefined
+    };
+  }
+  function normalizeTask(raw,index,todayKey){
+    raw=raw&&typeof raw==='object'?raw:{};
+    const dueDate=parseDateKey(raw.dueDate||raw.date)?(raw.dueDate||raw.date):todayKey;
+    const dueTime=timeToMinutes(raw.dueTime||raw.time)!=null?(raw.dueTime||raw.time):'';
+    return {
+      id:cleanText(raw.id,80)||`task-${index+1}`,
+      title:cleanText(raw.title,140)||'مهمة', subject:cleanText(raw.subject,90)||'عام',
+      dueDate, dueTime, priority:['high','normal','low'].includes(raw.priority)?raw.priority:'normal',
+      estimate:Math.round(clamp(raw.estimate??25,5,480)), done:!!raw.done,
+      completedAt:raw.done&&Number.isFinite(+raw.completedAt)?+raw.completedAt:null,
+      createdAt:Number.isFinite(+raw.createdAt)?+raw.createdAt:null,
+      sourceId:cleanText(raw.sourceId,140)||undefined, notes:cleanText(raw.notes,300)
+    };
+  }
+  function normalizeSubjectPlan(raw,index){
+    raw=raw&&typeof raw==='object'?raw:{};
+    return {
+      id:cleanText(raw.id,80)||`subject-${index+1}`,
+      name:cleanText(raw.name||raw.subject,90)||'مادة',
+      level:Math.round(clamp(raw.level??3,1,5)),
+      weeklySessions:Math.round(clamp(raw.weeklySessions??3,1,14)),
+      sessionMinutes:Math.round(clamp(raw.sessionMinutes??25,15,120)),
+      goal:cleanText(raw.goal,180), days:normalizeDays(raw.days),
+      color:/^#[0-9a-f]{6}$/i.test(raw.color||'')?raw.color:'#0b6e5d'
+    };
+  }
+  function migratePlannerState(input,options={}){
+    const src=input&&typeof input==='object'?input:{};
+    const now=options.now||new Date(); const todayKey=localDateKey(now);
+    const fallbackDay=now.getDay();
+    const dedupe=(items,prefix)=>{const seen=new Set();return items.map((item,i)=>{let id=item.id;if(seen.has(id))id=`${prefix}-${i+1}-${id}`;seen.add(id);return {...item,id};});};
+    const lessons=dedupe((Array.isArray(src.lessons)?src.lessons:[]).map((l,i)=>normalizeLesson(l,i,fallbackDay)),'lesson');
+    const tasks=dedupe((Array.isArray(src.tasks)?src.tasks:[]).map((t,i)=>normalizeTask(t,i,todayKey)),'task');
+    const subjectPlan=dedupe((Array.isArray(src.subjectPlan)?src.subjectPlan:[]).map(normalizeSubjectPlan),'subject');
+    const focusHistory=(Array.isArray(src.focusHistory)?src.focusHistory:[]).filter(x=>x&&parseDateKey(x.date)).slice(-365).map(x=>({
+      date:x.date,minutes:Math.round(clamp(x.minutes,0,1440)),mode:x.mode==='break'?'break':'focus',subject:cleanText(x.subject,90)
+    }));
+    const focusSettings={
+      focusMinutes:Math.round(clamp(src.focusSettings?.focusMinutes??25,5,120)),
+      breakMinutes:Math.round(clamp(src.focusSettings?.breakMinutes??5,1,60)),
+      longBreakMinutes:Math.round(clamp(src.focusSettings?.longBreakMinutes??15,5,90)),
+      cyclesBeforeLong:Math.round(clamp(src.focusSettings?.cyclesBeforeLong??4,2,8)),
+      autoStartBreak:!!src.focusSettings?.autoStartBreak
+    };
+    return {...src,schemaVersion:2,profileName:cleanText(src.profileName,60),lessons,tasks,subjectPlan,focusHistory,focusSettings,
+      focusSessions:Math.max(0,Math.round(+src.focusSessions)||0),
+      focusMinutesTotal:Math.max(0,Math.round(+src.focusMinutesTotal)||focusHistory.filter(x=>x.mode==='focus').reduce((a,x)=>a+x.minutes,0))};
+  }
+  function lessonsForDay(lessons,day){
+    return (lessons||[]).filter(l=>(l.days||[]).includes(day)).slice().sort((a,b)=>timeToMinutes(a.start)-timeToMinutes(b.start));
+  }
+  function lessonConflicts(lessons,candidate,ignoreId){
+    const out=[];
+    for(const day of candidate.days||[]){
+      for(const other of lessons||[]){
+        if(other.id===(ignoreId||candidate.id)||!(other.days||[]).includes(day))continue;
+        if(timeToMinutes(candidate.start)<timeToMinutes(other.end)&&timeToMinutes(other.start)<timeToMinutes(candidate.end))
+          out.push({day,lesson:other});
+      }
+    }
+    return out;
+  }
+  function allLessonConflicts(lessons){
+    const out=[]; const seen=new Set();
+    for(const lesson of lessons||[])for(const c of lessonConflicts(lessons,lesson)){
+      const key=[lesson.id,c.lesson.id].sort().join('|')+'|'+c.day;
+      if(!seen.has(key)){seen.add(key);out.push({day:c.day,a:lesson,b:c.lesson});}
+    }
+    return out;
+  }
+  function freeSlots(lessons,day,windowStart='08:00',windowEnd='22:00',minMinutes=30){
+    let cursor=timeToMinutes(windowStart),end=timeToMinutes(windowEnd);
+    if(cursor==null||end==null||end<=cursor)return[];
+    const busy=lessonsForDay(lessons,day).map(l=>[Math.max(cursor,timeToMinutes(l.start)),Math.min(end,timeToMinutes(l.end))])
+      .filter(x=>x[1]>x[0]).sort((a,b)=>a[0]-b[0]);
+    const slots=[];
+    for(const [start,finish] of busy){
+      if(start-cursor>=minMinutes)slots.push({day,start:minutesToTime(cursor),end:minutesToTime(start),minutes:start-cursor});
+      cursor=Math.max(cursor,finish);
+    }
+    if(end-cursor>=minMinutes)slots.push({day,start:minutesToTime(cursor),end:minutesToTime(end),minutes:end-cursor});
+    return slots;
+  }
+  function taskPriorityScore(task,todayKey){
+    if(task.done)return -1000;
+    const days=Math.round((parseDateKey(task.dueDate)-parseDateKey(todayKey))/86400000);
+    return (task.priority==='high'?60:task.priority==='low'?10:35)+(days<0?80:days===0?50:days===1?30:Math.max(0,20-days*2));
+  }
+  function sortTasks(tasks,todayKey){
+    return (tasks||[]).slice().sort((a,b)=>taskPriorityScore(b,todayKey)-taskPriorityScore(a,todayKey)||
+      String(a.dueDate).localeCompare(String(b.dueDate))||String(a.dueTime||'99:99').localeCompare(String(b.dueTime||'99:99')));
+  }
+  function subjectPriority(subject){
+    const weakness=6-clamp(subject.level,1,5);
+    return Math.round(weakness*20+clamp(subject.weeklySessions,1,14)*4+clamp(subject.sessionMinutes,15,120)/10);
+  }
+  function distributeSubjectSessions(subjectPlan,lessons){
+    const subjects=(subjectPlan||[]).map(s=>({...s,priority:subjectPriority(s)})).sort((a,b)=>b.priority-a.priority);
+    const occupied=Object.fromEntries(WEEK_ORDER.map(day=>[day,lessonsForDay(lessons,day).map(l=>[timeToMinutes(l.start),timeToMinutes(l.end)])]));
+    const load=Object.fromEntries(WEEK_ORDER.map(d=>[d,0]));
+    const sessions=[];
+    const findGap=(day,minutes)=>{
+      const busy=occupied[day].slice().sort((a,b)=>a[0]-b[0]);let cursor=8*60;
+      for(const [start,end] of busy){
+        if(start-cursor>=minutes)return cursor;
+        cursor=Math.max(cursor,end+10);
+      }
+      return 22*60-cursor>=minutes?cursor:null;
+    };
+    for(const subject of subjects){
+      const preferred=subject.days?.length?subject.days:WEEK_ORDER;
+      for(let i=0;i<subject.weeklySessions;i++){
+        const candidates=preferred.slice().sort((a,b)=>load[a]-load[b]||WEEK_ORDER.indexOf(a)-WEEK_ORDER.indexOf(b));
+        let chosen=null;
+        for(const day of candidates){
+          const start=findGap(day,subject.sessionMinutes);
+          if(start!=null){chosen={day,start,end:start+subject.sessionMinutes};break;}
+        }
+        if(!chosen){const day=candidates[0]??6;chosen={day,start:16*60,end:16*60+subject.sessionMinutes,crowded:true};}
+        occupied[chosen.day].push([chosen.start,chosen.end]);
+        load[chosen.day]+=subject.sessionMinutes+10;
+        sessions.push({subjectId:subject.id,subject:subject.name,day:chosen.day,start:minutesToTime(chosen.start),end:minutesToTime(chosen.end),
+          minutes:subject.sessionMinutes,priority:subject.priority,crowded:!!chosen.crowded,color:subject.color});
+      }
+    }
+    return sessions.sort((a,b)=>WEEK_ORDER.indexOf(a.day)-WEEK_ORDER.indexOf(b.day)||timeToMinutes(a.start)-timeToMinutes(b.start));
+  }
+  function dashboardStats(state,now=new Date()){
+    const todayKey=localDateKey(now),day=now.getDay();
+    const todayLessons=lessonsForDay(state.lessons,day);
+    const busy=todayLessons.reduce((sum,l)=>sum+Math.max(0,timeToMinutes(l.end)-timeToMinutes(l.start)),0);
+    const todayTasks=(state.tasks||[]).filter(t=>t.dueDate===todayKey);
+    const overdue=(state.tasks||[]).filter(t=>!t.done&&t.dueDate<todayKey);
+    const focusToday=(state.focusHistory||[]).filter(x=>x.date===todayKey&&x.mode==='focus').reduce((a,x)=>a+x.minutes,0);
+    return {todayKey,day,todayLessons,registeredLessons:(state.lessons||[]).length,
+      weeklyLessonSlots:(state.lessons||[]).reduce((a,l)=>a+(l.days||[]).length,0),
+      busyMinutes:busy,freeSlots:freeSlots(state.lessons,day),freeMinutes:freeSlots(state.lessons,day).reduce((a,x)=>a+x.minutes,0),
+      todayTasks,doneToday:todayTasks.filter(t=>t.done).length,overdue,
+      openTasks:(state.tasks||[]).filter(t=>!t.done).length,focusToday,
+      conflicts:allLessonConflicts(state.lessons)};
+  }
+  function achievements(state){
+    const done=(state.tasks||[]).filter(t=>t.done).length;
+    const answers=Object.values(state.stats||{}).reduce((a,s)=>a+(s.total||0),0);
+    const defs=[
+      ['first-lesson','📚','أول درس','سجّل درسًا في جدولك',(state.lessons||[]).length>=1],
+      ['week-ready','🗓️','أسبوع منظم','5 مواعيد دروس أسبوعية',(state.lessons||[]).reduce((a,l)=>a+(l.days||[]).length,0)>=5],
+      ['task-starter','✅','بداية الإنجاز','أكمل 3 مهام',done>=3],
+      ['task-pro','🏆','منجز المهام','أكمل 20 مهمة',done>=20],
+      ['focus-starter','⏱️','أول تركيز','أكمل جلسة تركيز',(state.focusSessions||0)>=1],
+      ['focus-10','🔥','عشر جلسات','أكمل 10 جلسات تركيز',(state.focusSessions||0)>=10],
+      ['plan-builder','🎯','صاحب خطة','أضف 3 مواد لخطة المذاكرة',(state.subjectPlan||[]).length>=3],
+      ['exam-practice','✍️','متدرب','أجب عن 50 سؤالًا',answers>=50]
+    ];
+    return defs.map(([id,icon,name,description,unlocked])=>({id,icon,name,description,unlocked}));
+  }
+
+  return {COUNTRIES,PLANS,SKILLS,TAHSILI_SUBJECTS,countryById,cityById,priceLabel,seededShuffle,simulationCounts,buildSimulation,makeCode,normalizeCode,redeemCode,daysLeft,shouldWarnExpiry,prayerTimes,DAYS,WEEK_ORDER,localDateKey,parseDateKey,addDaysKey,weekdayOfKey,timeToMinutes,minutesToTime,normalizeLesson,normalizeTask,normalizeSubjectPlan,migratePlannerState,lessonsForDay,lessonConflicts,allLessonConflicts,freeSlots,sortTasks,subjectPriority,distributeSubjectSessions,dashboardStats,achievements};
 });

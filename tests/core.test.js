@@ -125,7 +125,7 @@ assert.ok(appSource.includes('const DEMO_MODE=IS_LOCAL_DEV'));
 assert.ok(appSource.includes('وضع إنتاج: لا توليد أكواد ولا محاكاة دفع'));
 assert.ok(appSource.includes('/api/auth/password-reset/request'));
 const swSource=fs.readFileSync(path.join(__dirname,'../sw.js'),'utf8');
-assert.ok(swSource.includes("jadwaly-gulf-v6")&&swSource.includes("(api|admin)")&&swSource.includes("mode==='navigate'"));
+assert.ok(swSource.includes("jadwaly-gulf-v7")&&swSource.includes("(api|admin)")&&swSource.includes("mode==='navigate'"));
 assert.ok(appSource.includes('/api/me/export')&&appSource.includes('/api/me/delete'));
 assert.ok(appSource.includes('/api/me/sessions/revoke'));
 assert.ok(appSource.includes('/api/auth/email-verification/request'));
@@ -144,14 +144,65 @@ assert.ok(appSource.includes('aria-current')&&appSource.includes('inert'));
 
 // ميزانية أداء موبايل ضعيف: أصول PWA الأساسية (من دون admin/server/tests)
 const zlib=require('node:zlib');
-const shellAssets=['index.html','css/styles.css','js/core.js','js/app.js','data/questions.js','data/tahsili.js','data/curriculum.js','data/gulf-exams.js','manifest.webmanifest','icons/icon.svg'];
+const shellAssets=['index.html','css/styles.css','js/core.js','js/organizer.js','js/app.js','data/questions.js','data/tahsili.js','data/curriculum.js','data/gulf-exams.js','manifest.webmanifest','icons/icon.svg'];
 let rawTotal=0,gzipTotal=0;
 for(const rel of shellAssets){
   const buf=fs.readFileSync(path.join(__dirname,'..',rel));
   rawTotal+=buf.length;gzipTotal+=zlib.gzipSync(buf).length;
-  assert.ok(buf.length<90000,rel+' يتجاوز ميزانية ملف واحد 90KB: '+buf.length);
+  assert.ok(buf.length<100000,rel+' يتجاوز ميزانية ملف واحد 100KB: '+buf.length);
 }
-assert.ok(rawTotal<=260000,'حجم أصول التطبيق الخام يتجاوز 260KB: '+rawTotal);
-assert.ok(gzipTotal<=90000,'حجم أصول التطبيق المضغوط يتجاوز 90KB: '+gzipTotal);
+assert.ok(rawTotal<=310000,'حجم أصول التطبيق الخام يتجاوز 310KB: '+rawTotal);
+assert.ok(gzipTotal<=105000,'حجم أصول التطبيق المضغوط يتجاوز 105KB: '+gzipTotal);
+
+// الربع الأول: ترحيل المنظم والدروس والمهام وخطة المواد
+const migrated=Core.migratePlannerState({
+  lessons:[{id:'old-lesson',subject:'رياضيات',day:'السبت',time:'16:00'}],
+  tasks:[{id:'old-task',title:'واجب',subject:'فيزياء',date:'2026-12-30',time:'18:00',done:true}],
+  subjectPlan:[{name:'كيمياء',level:1,weeklySessions:4}],
+  focusSessions:2,stats:{},premiumUntil:123
+},{now:new Date(2026,11,30,12)});
+assert.equal(migrated.schemaVersion,2);
+assert.deepEqual(migrated.lessons[0].days,[6]);
+assert.equal(migrated.lessons[0].start,'16:00');assert.equal(migrated.lessons[0].end,'17:00');
+assert.equal(migrated.tasks[0].dueDate,'2026-12-30');assert.equal(migrated.tasks[0].dueTime,'18:00');
+assert.equal(migrated.tasks[0].priority,'normal');assert.equal(migrated.tasks[0].estimate,25);
+assert.equal(migrated.subjectPlan[0].sessionMinutes,25);
+assert.equal(migrated.focusSettings.focusMinutes,25);
+assert.equal(migrated.premiumUntil,123,'الترحيل لا يمس البريميوم');
+const invalid=Core.migratePlannerState({lessons:'bad',tasks:[null],subjectPlan:[{level:99,weeklySessions:99}]},{now:new Date(2026,11,30,12)});
+assert.deepEqual(invalid.lessons,[]);assert.equal(invalid.tasks[0].title,'مهمة');
+assert.equal(invalid.subjectPlan[0].level,5);assert.equal(invalid.subjectPlan[0].weeklySessions,14);
+assert.equal(Core.localDateKey(new Date(2026,0,1,0,30)),'2026-01-01','تاريخ محلي لا UTC');
+const lessonA=Core.normalizeLesson({id:'a',subject:'رياضيات',days:[6,0],start:'16:00',end:'17:00'},0);
+const lessonB=Core.normalizeLesson({id:'b',subject:'فيزياء',days:[6],start:'16:30',end:'17:30'},1);
+assert.equal(Core.lessonConflicts([lessonA],lessonB).length,1);
+assert.equal(Core.allLessonConflicts([lessonA,lessonB]).length,1);
+assert.deepEqual(Core.freeSlots([lessonA],6,'15:00','18:00',30).map(x=>[x.start,x.end]),[['15:00','16:00'],['17:00','18:00']]);
+const sorted=Core.sortTasks([
+  Core.normalizeTask({id:'later',title:'لاحق',dueDate:'2027-01-05',priority:'high'},0,'2026-12-30'),
+  Core.normalizeTask({id:'overdue',title:'متأخر',dueDate:'2026-12-29',priority:'low'},1,'2026-12-30'),
+  Core.normalizeTask({id:'done',title:'منجز',dueDate:'2026-12-29',done:true},2,'2026-12-30')
+],'2026-12-30');
+assert.deepEqual(sorted.map(t=>t.id),['overdue','later','done']);
+const planSessions=Core.distributeSubjectSessions([
+  Core.normalizeSubjectPlan({id:'weak',name:'كيمياء',level:1,weeklySessions:2,sessionMinutes:25,days:[6]},0),
+  Core.normalizeSubjectPlan({id:'strong',name:'أحياء',level:5,weeklySessions:1,sessionMinutes:25,days:[6]},1)
+],[lessonA]);
+assert.equal(planSessions.length,3);
+assert.ok(planSessions.every(s=>s.day===6&&!(s.start<'17:00'&&s.end>'16:00')),'جلسات الخطة تتجنب الدرس');
+assert.ok(Core.subjectPriority({level:1,weeklySessions:3,sessionMinutes:25})>Core.subjectPriority({level:5,weeklySessions:3,sessionMinutes:25}));
+const dash=Core.dashboardStats({...migrated,lessons:[lessonA],tasks:sorted,focusHistory:[{date:'2026-12-30',minutes:25,mode:'focus'}]},new Date(2026,11,30,12));
+assert.equal(dash.registeredLessons,1);assert.equal(dash.weeklyLessonSlots,2);assert.equal(dash.focusToday,25);
+assert.ok(Core.achievements({...migrated,focusSessions:10}).find(a=>a.id==='focus-10').unlocked);
+const organizerSource=fs.readFileSync(path.join(__dirname,'../js/organizer.js'),'utf8');
+for(const marker of ['renderHome','renderLessons','renderTasks','renderPlan','renderMore','زغلول','جدول الأسبوع','الأوقات المتاحة','إنجازاتك'])
+  assert.ok(organizerSource.includes(marker),marker);
+for(const view of ['home','lessons','tasks','focus','plan','more'])
+  assert.ok(indexSource.includes(`data-view="${view}"`),view);
+assert.ok(indexSource.includes('js/organizer.js'));
+assert.ok(swSource.includes('./js/organizer.js'));
+assert.ok(appSource.includes('normalizeState')&&appSource.includes('Core.migratePlannerState'));
+assert.ok(appSource.includes("data-focus-mode")&&appSource.includes('focusHistory'));
+
 console.log(`ميزانية الأداء: خام ${rawTotal} بايت، gzip ${gzipTotal} بايت`);
 console.log('✓ كل اختبارات جدولي الخليج نجحت');

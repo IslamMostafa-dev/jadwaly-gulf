@@ -9,22 +9,25 @@ const IS_LOCAL_DEV=['localhost','127.0.0.1','::1'].includes(location.hostname)||
 const DEMO_MODE=IS_LOCAL_DEV&&new URLSearchParams(location.search).get('demo')!=='0';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const today=()=>new Date().toISOString().slice(0,10);
+const today=()=>Core.localDateKey(new Date());
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 let state=load();
-let view='home';
+const VIEWS=['home','lessons','tasks','focus','plan','more','qudrat','curriculum','cards','premium','settings'];
+let view=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'home';
 let training=null, simulation=null, timer=null, simTimer=null, prayerAttempted='';
-let focus={seconds:25*60,total:25*60,running:false};
+let focus={mode:'focus',remaining:25*60,total:25*60,running:false,deadline:0,cycle:1,subject:''};
 let focusHeading=false;
 
 function defaults(){return {
-  countryId:null, cityByCountry:{}, theme:'light', track:'scientific', examTab:'qudrat',
+  schemaVersion:2, profileName:'', countryId:null, cityByCountry:{}, theme:'light', track:'scientific', examTab:'qudrat',
   curriculumGrade:'g10', curriculumTrack:'general', apiBase:'', account:null, apiToken:'', syncUpdatedAt:0,
   tasks:[
-    {id:uid(),title:'مراجعة درس اليوم',subject:'قدرات',time:'16:00',done:false,date:today()},
-    {id:uid(),title:'حل 10 أسئلة تدريبية',subject:'قدرات',time:'17:00',done:false,date:today()}
+    {id:uid(),title:'مراجعة درس اليوم',subject:'قدرات',dueDate:today(),dueTime:'16:00',priority:'high',estimate:25,done:false,completedAt:null,createdAt:Date.now(),notes:''},
+    {id:uid(),title:'حل 10 أسئلة تدريبية',subject:'قدرات',dueDate:today(),dueTime:'17:00',priority:'normal',estimate:25,done:false,completedAt:null,createdAt:Date.now(),notes:''}
   ],
-  lessons:[{id:uid(),subject:'القدرات — لفظي',day:'اليوم',time:'16:00'}],
+  lessons:[{id:uid(),subject:'القدرات — لفظي',teacher:'',location:'',days:[new Date().getDay()],start:'16:00',end:'17:00',color:'#0b6e5d',notes:''}],
+  subjectPlan:[{id:uid(),name:'قدرات',level:3,weeklySessions:3,sessionMinutes:25,goal:'رفع الدقة والسرعة',days:[],color:'#0b6e5d'}],
+  focusHistory:[], focusMinutesTotal:0, focusSettings:{focusMinutes:25,breakMinutes:5,longBreakMinutes:15,cyclesBeforeLong:4,autoStartBreak:false},
   cards:[
     {id:uid(),front:'ما علاقة «طبيب : مستشفى»؟',back:'مكان عمل الشخص'},
     {id:uid(),front:'مساحة المثلث؟',back:'نصف القاعدة × الارتفاع'},
@@ -34,11 +37,20 @@ function defaults(){return {
   stats:{}, mistakes:[], trainingDay:today(), trainingCount:0, simulationsUsed:0,
   premiumUntil:0, codes:[], orders:[], focusSessions:0, prayerCache:null
 };}
+function normalizeState(input){
+  const base=defaults();const src=input&&typeof input==='object'?input:{};
+  const merged=Object.assign(base,src);
+  for(const k of ['tasks','lessons','cards','mistakes','codes','orders','subjectPlan','focusHistory'])
+    if(!Array.isArray(merged[k]))merged[k]=base[k]||[];
+  if(!merged.stats||typeof merged.stats!=='object'||Array.isArray(merged.stats))merged.stats={};
+  if(!merged.cityByCountry||typeof merged.cityByCountry!=='object'||Array.isArray(merged.cityByCountry))merged.cityByCountry={};
+  const migrated=Core.migratePlannerState(merged);
+  if(!DEMO_MODE){migrated.codes=[];migrated.orders=(migrated.orders||[]).filter(o=>!o.demo);}
+  return migrated;
+}
 function load(){
-  try{const raw=localStorage.getItem(KEY); if(raw){const loaded=Object.assign(defaults(),JSON.parse(raw));
-    if(!DEMO_MODE){loaded.codes=[];loaded.orders=(loaded.orders||[]).filter(o=>!o.demo);}
-    return loaded;}}catch(e){}
-  return defaults();
+  try{const raw=localStorage.getItem(KEY);if(raw)return normalizeState(JSON.parse(raw));}catch(e){}
+  return normalizeState(defaults());
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){toast('تعذر الحفظ المحلي على هذا الجهاز.');}}
 function country(){return Core.countryById(state.countryId||'sa');}
@@ -62,7 +74,8 @@ function init(){
   window.addEventListener('online',()=>{updateOnlineStatus();toast('عاد الاتصال.');});
   window.addEventListener('offline',updateOnlineStatus);
   renderGate(); updateHeader(); render();
-  document.querySelectorAll('.bottom-nav button').forEach(b=>b.addEventListener('click',()=>{view=b.dataset.view;focusHeading=true;render();scrollTop();}));
+  document.querySelectorAll('.bottom-nav button').forEach(b=>b.addEventListener('click',()=>goView(b.dataset.view)));
+  window.addEventListener('hashchange',()=>{const next=location.hash.slice(1);if(VIEWS.includes(next)&&next!==view){view=next;focusHeading=true;render();scrollTop();}});
   if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 function renderGate(){
@@ -89,24 +102,31 @@ function focusKey(el){
 }
 function render(){
   updateHeader();
-  document.querySelectorAll('.bottom-nav button').forEach(b=>{const on=b.dataset.view===view;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+  document.querySelectorAll('.bottom-nav button').forEach(b=>{const on=b.dataset.view===view||(b.dataset.view==='more'&&['qudrat','curriculum','cards','premium','settings'].includes(view));b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
   const app=$('#app');
   if(!state.countryId){app.innerHTML='';return;}
   const ae=document.activeElement;
   const key=focusHeading?null:focusKey(ae);
   const focusText=!focusHeading&&!key&&app.contains(ae)?ae.textContent.trim():'';
   const hadFocus=!!key||!!focusText;
-  ({home:renderHome,qudrat:renderQudrat,curriculum:renderCurriculum,focus:renderFocus,cards:renderCards,premium:renderPremium,settings:renderSettings}[view]||renderHome)(app);
+  ({home:Organizer.renderHome,lessons:Organizer.renderLessons,tasks:Organizer.renderTasks,plan:Organizer.renderPlan,more:Organizer.renderMore,qudrat:renderQudrat,curriculum:renderCurriculum,focus:renderFocus,cards:renderCards,premium:renderPremium,settings:renderSettings}[view]||Organizer.renderHome)(app);
   bindCommon(app);
   if(focusHeading){focusHeading=false;const h=app.querySelector('h1');if(h){h.tabIndex=-1;h.focus({preventScroll:true});}}
   else if(hadFocus){const el=key?app.querySelector(key):[...app.querySelectorAll('button,summary')].find(x=>x.textContent.trim()===focusText);if(el)el.focus({preventScroll:true});
     else{const h=app.querySelector('h1,h2');if(h){h.tabIndex=-1;h.focus({preventScroll:true});}}}
 }
+function goView(next){if(!VIEWS.includes(next))next='home';view=next;if(location.hash!=='#'+next)history.replaceState(null,'','#'+next);focusHeading=true;render();scrollTop();}
 function bindCommon(app){
-  app.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{view=b.dataset.go;focusHeading=true;render();scrollTop();});
+  app.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>goView(b.dataset.go));
 }
 
-/* الرئيسية والمنظم والصلاة */
+const Organizer=(window.JadwalyOrganizerFactory||(()=>{const fallback=app=>{app.innerHTML='<section class="card"><h1>تعذر تحميل المنظم</h1><p class="muted">حدّث الصفحة أو تحقق من الاتصال ثم حاول مجددًا. بياناتك المحلية محفوظة.</p><button class="btn" onclick="location.reload()">إعادة التحميل</button></section>';};return{renderHome:fallback,renderLessons:fallback,renderTasks:fallback,renderPlan:fallback,renderMore:fallback};}))({
+  Core,$,esc,today,uid,save,render,toast,country,city,prayerData,fetchPrayer,isPremium,fmtDate,
+  get state(){return state;},set state(v){state=v;},
+  go:goView
+});
+
+/* الصلاة */
 function prayerData(){
   const c=state.prayerCache;
   if(c&&c.countryId===state.countryId&&c.cityId===city().id&&c.date===today())return c.data;
@@ -129,51 +149,6 @@ async function fetchPrayer(){
     return true;
   }catch(e){return false;/* يبقى الحساب المحلي التقريبي */}
 }
-function renderHome(app){
-  const p=prayerData(); const done=state.tasks.filter(t=>t.done).length;
-  app.innerHTML=`
-  <section class="hero country-hero"><div class="hero-motif" aria-hidden="true">${country().theme.motif}</div><h1>${country().theme.welcome} في ${country().name} ${country().flag}</h1>
-  <p>${country().theme.tagline} البريميوم يبدأ من ${Core.priceLabel(state.countryId,'monthly')} شهريًا.</p>
-  <div class="row" style="margin-top:16px"><button class="btn gold" data-go="qudrat">ابدأ تدريب القدرات</button><button class="btn secondary" data-go="focus" style="color:#fff;border-color:#fff">جلسة تركيز 25 دقيقة</button></div></section>
-
-  <div class="grid">
-    <section class="card"><h2>🕌 مواقيت الصلاة — ${esc(p.city)}</h2><label class="field">المدينة<select class="input" id="citySelect">${country().cities.map(ct=>`<option value="${ct.id}" ${ct.id===city().id?'selected':''}>${ct.name}</option>`).join('')}</select></label>
-      <div class="prayer-grid">${[['الفجر',p.fajr],['الشروق',p.sunrise],['الظهر',p.dhuhr],['العصر',p.asr],['المغرب',p.maghrib],['العشاء',p.isha]].map(x=>`<div class="prayer"><span>${x[0]}</span><strong>${x[1]}</strong></div>`).join('')}</div>
-      <p class="muted small">المصدر: ${esc(p.source)} • المنطقة الزمنية ${esc(p.timezone||country().timezone)}. تحقق دائمًا من تقويم مدينتك أو مسجدك؛ قد تختلف الدقائق حسب طريقة الحساب.</p>
-      <button class="btn secondary" id="refreshPrayer">تحديث عند الاتصال</button></section>
-
-    <section class="card"><h2>✅ مهام اليوم (${done}/${state.tasks.length})</h2>
-      <div>${state.tasks.map(t=>`<div class="task ${t.done?'done':''}"><input type="checkbox" data-task="${t.id}" ${t.done?'checked':''} aria-label="إنجاز ${esc(t.title)}"><div style="flex:1"><div class="task-title"><strong>${esc(t.title)}</strong></div><span class="pill">${esc(t.subject)}</span> <span class="muted">${esc(t.time||'')}</span></div><button type="button" class="btn secondary" data-del-task="${t.id}" aria-label="حذف مهمة ${esc(t.title)}">حذف</button></div>`).join('')||'<p class="muted">لا مهام بعد.</p>'}</div>
-      <form id="taskForm"><label class="field">مهمة جديدة<input class="input" name="title" required maxlength="90" placeholder="مثال: مراجعة التناظر"></label>
-      <div class="row"><input class="input" name="subject" placeholder="المادة" aria-label="مادة المهمة" style="flex:1;min-width:140px"><input class="input" name="time" type="time" aria-label="وقت المهمة" style="flex:1;min-width:130px"></div>
-      <button class="btn" style="margin-top:10px">إضافة مهمة</button></form></section>
-
-    <section class="card"><h2>📚 جدول الدروس</h2>
-      ${state.lessons.map(l=>`<div class="task"><div style="flex:1"><strong>${esc(l.subject)}</strong><div class="muted">${esc(l.day)} • ${esc(l.time)}</div></div><button type="button" class="btn secondary" data-del-lesson="${l.id}" aria-label="حذف درس ${esc(l.subject)}">حذف</button></div>`).join('')||'<p class="muted">لا دروس بعد.</p>'}
-      <form id="lessonForm"><label class="field">الدرس<input class="input" name="subject" required maxlength="80"></label>
-      <div class="row"><select class="input" name="day" aria-label="يوم الدرس" style="flex:1;min-width:130px">${['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','اليوم'].map(d=>`<option>${d}</option>`).join('')}</select><input class="input" name="time" type="time" required aria-label="وقت الدرس" style="flex:1;min-width:130px"></div>
-      <button class="btn" style="margin-top:10px">إضافة درس</button></form></section>
-
-    <section class="card"><h2>🎓 منهج الثانوية والتدريب المحلي</h2>
-      <p class="muted">${state.countryId==='sa'?'هيكل منهج الثانوية السعودي بالصفوف والمسارات والمواد والوحدات والدروس، مع إضافة خطة للمنظم بضغطة.':'تدريب بداية خاص بدولتك بهيكل موحد، مع تنبيه المراجعة المنهجية المحلية قبل الإطلاق.'}</p>
-      <div class="row"><button class="btn" data-go="${state.countryId==='sa'?'curriculum':'qudrat'}">${state.countryId==='sa'?'فتح منهج الثانوية':'فتح تدريب '+country().name}</button></div></section>
-
-    <section class="card"><h2>📈 تقدمك</h2>
-      <p>جلسات تركيز مكتملة: <strong>${state.focusSessions}</strong></p>
-      <p>أسئلة أجبت عنها: <strong>${Object.values(state.stats).reduce((a,s)=>a+s.total,0)}</strong></p>
-      <p>المحاكيات المستخدمة: <strong>${state.simulationsUsed}</strong>${isPremium()?'':' (المجاني: واحدة)'}</p>
-      <button class="btn secondary" data-go="premium">${isPremium()?'بريميوم مفعّل حتى '+fmtDate(state.premiumUntil):'عرض خطط البريميوم'}</button></section>
-  </div>`;
-  app.querySelectorAll('[data-task]').forEach(x=>x.onchange=()=>{const t=state.tasks.find(t=>t.id===x.dataset.task);t.done=x.checked;save();render();});
-  app.querySelectorAll('[data-del-task]').forEach(b=>b.onclick=()=>{state.tasks=state.tasks.filter(t=>t.id!==b.dataset.delTask);save();render();});
-  app.querySelectorAll('[data-del-lesson]').forEach(b=>b.onclick=()=>{state.lessons=state.lessons.filter(l=>l.id!==b.dataset.delLesson);save();render();});
-  $('#taskForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);state.tasks.push({id:uid(),title:f.get('title'),subject:f.get('subject')||'عام',time:f.get('time'),done:false,date:today()});save();render();};
-  $('#lessonForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);state.lessons.push({id:uid(),subject:f.get('subject'),day:f.get('day'),time:f.get('time')});save();render();};
-  $('#citySelect').onchange=e=>{state.cityByCountry=state.cityByCountry||{};state.cityByCountry[state.countryId]=e.target.value;state.prayerCache=null;prayerAttempted='';save();render();};
-  $('#refreshPrayer').onclick=async()=>{if(!navigator.onLine)return toast('أنت غير متصل؛ المعروض هو الحساب المحلي التقريبي.');prayerAttempted='';toast(await fetchPrayer()?'تم تحديث مواقيت الصلاة.':'تعذر جلب المواقيت؛ المعروض هو الحساب المحلي التقريبي.');};
-  fetchPrayer();
-}
-
 /* القدرات */
 function availableQuestions(skill){
   return QUESTIONS.filter(q=>(!skill||q.skill===skill)&&(state.track!=='theoretical'||q.skill!=='algebra'));
@@ -406,7 +381,7 @@ function renderCurriculum(app){
     sub.units.forEach(u=>u.lessons.forEach(l=>{
       l.tasks.forEach((title,i)=>{
         const sourceId=`${grade.id}-${track.id}-${l.id}-${i}`;
-        if(!state.tasks.some(t=>t.sourceId===sourceId)){state.tasks.push({id:uid(),sourceId,title,subject:sub.name,time:'16:00',done:false,date:today()});added++;}
+        if(!state.tasks.some(t=>t.sourceId===sourceId)){state.tasks.push(Core.normalizeTask({id:uid(),sourceId,title,subject:sub.name,dueDate:today(),dueTime:'16:00',priority:'normal',estimate:25},0,today()));added++;}
       });
       const cardSource=`${grade.id}-${track.id}-${l.id}-card`;
       if(!state.cards.some(c=>c.sourceId===cardSource))state.cards.push({id:uid(),sourceId:cardSource,front:l.card.front,back:l.card.back});
@@ -430,31 +405,67 @@ async function apiCall(path,options={}){
 }
 function exportableState(){const copy={...state};delete copy.apiToken;delete copy.codes;return copy;}
 
-/* التركيز */
+/* التركيز والراحة */
+function focusTotalSeconds(){return (focus.mode==='break'?(focus.cycle%state.focusSettings.cyclesBeforeLong===0?state.focusSettings.longBreakMinutes:state.focusSettings.breakMinutes):state.focusSettings.focusMinutes)*60;}
+function resetFocus(mode='focus'){stopFocus();focus.mode=mode;focus.total=focus.remaining=focusTotalSeconds();focus.deadline=0;}
 function renderFocus(app){
-  app.innerHTML=`<section class="card"><h1>⏱️ مؤقّت التركيز</h1>
-  <div class="timer" id="focusClock" dir="ltr" role="timer" aria-label="الوقت المتبقي لجلسة التركيز">${clockText(focus.seconds*1000)}</div>
-  <div class="progress" aria-hidden="true"><i id="focusBar" style="width:${(1-focus.seconds/focus.total)*100}%"></i></div>
-  <div class="row" style="justify-content:center;margin-top:18px">
-    ${[15,25,45,60].map(m=>`<button type="button" class="btn ${focus.total===m*60?'':'secondary'}" data-min="${m}" aria-pressed="${focus.total===m*60}">${m} دقيقة</button>`).join('')}
-  </div>
-  <div class="row" style="justify-content:center;margin-top:14px">
-    <button class="btn" id="focusToggle">${focus.running?'إيقاف مؤقت':'ابدأ'}</button>
-    <button class="btn secondary" id="focusReset">إعادة</button></div>
-  <p class="muted" style="text-align:center">جلسات مكتملة: ${state.focusSessions}. أبعد الهاتف وركّز على مهمة واحدة.</p></section>`;
-  app.querySelectorAll('[data-min]').forEach(b=>b.onclick=()=>{stopFocus();focus.total=focus.seconds=Number(b.dataset.min)*60;render();});
+  if(!focus.total)resetFocus(focus.mode||'focus');
+  const pct=focus.total?Math.max(0,Math.min(100,(1-focus.remaining/focus.total)*100)):0;
+  const subjects=[...new Set([...state.subjectPlan.map(s=>s.name),...state.lessons.map(l=>l.subject),...state.tasks.filter(t=>!t.done).map(t=>t.subject)])].filter(Boolean);
+  app.innerHTML=`<section class="page-head"><div><p class="eyebrow">جلسة قصيرة وبعدها راحة</p><h1>⏱️ مؤقّت التركيز</h1><p class="muted">ركّز على مهمة واحدة، وخذ راحة عند انتهاء الجلسة. المؤقّت يعمل أثناء فتح الصفحة؛ قد تتأخر مؤقّتات المتصفح في الخلفية.</p></div><span class="pill">${state.focusSessions} جلسة مكتملة</span></section>
+  <div class="dashboard-grid">
+  <section class="card focus-card span-2"><div class="tabs" role="group" aria-label="وضع المؤقت">
+    <button type="button" class="btn ${focus.mode==='focus'?'':'secondary'}" data-focus-mode="focus" aria-pressed="${focus.mode==='focus'}">🎯 تركيز ${state.focusSettings.focusMinutes} د</button>
+    <button type="button" class="btn ${focus.mode==='break'?'':'secondary'}" data-focus-mode="break" aria-pressed="${focus.mode==='break'}">🌿 راحة ${focus.cycle%state.focusSettings.cyclesBeforeLong===0?state.focusSettings.longBreakMinutes:state.focusSettings.breakMinutes} د</button></div>
+    <div class="timer" id="focusClock" dir="ltr" role="timer" aria-label="الوقت المتبقي">${clockText(focus.remaining*1000)}</div>
+    <div class="progress" aria-hidden="true"><i id="focusBar" style="width:${pct}%"></i></div>
+    <p class="muted" style="text-align:center">${focus.mode==='focus'?'أبعد الهاتف وركّز على مهمة واحدة.':'اشرب ماء وحرّك جسمك وابعد عينيك عن الشاشة.'} الدورة ${focus.cycle}.</p>
+    <label class="field">المادة / المهمة الحالية<select class="input" id="focusSubject"><option value="">جلسة عامة</option>${subjects.map(s=>`<option ${focus.subject===s?'selected':''}>${esc(s)}</option>`).join('')}</select></label>
+    <div class="row" style="justify-content:center"><button class="btn" id="focusToggle">${focus.running?'إيقاف مؤقت':(focus.remaining<focus.total?'استئناف':'ابدأ')}</button>
+    <button class="btn secondary" id="focusReset">إعادة</button><button class="btn secondary" id="focusSkip">تخطي إلى ${focus.mode==='focus'?'الراحة':'التركيز'}</button></div>
+    <div class="row" style="justify-content:center;margin-top:14px">${[15,25,45,60].map(m=>`<button type="button" class="btn ${state.focusSettings.focusMinutes===m?'':'secondary'}" data-focus-min="${m}" aria-pressed="${state.focusSettings.focusMinutes===m}">${m} دقيقة</button>`).join('')}</div>
+  </section>
+  <section class="card"><h2>إعدادات الجلسات</h2><form id="focusSettingsForm">
+    <div class="form-grid"><label class="field">التركيز (دقيقة)<input class="input" name="focusMinutes" type="number" min="5" max="120" value="${state.focusSettings.focusMinutes}"></label>
+    <label class="field">الراحة القصيرة<input class="input" name="breakMinutes" type="number" min="1" max="60" value="${state.focusSettings.breakMinutes}"></label>
+    <label class="field">الراحة الطويلة<input class="input" name="longBreakMinutes" type="number" min="5" max="90" value="${state.focusSettings.longBreakMinutes}"></label>
+    <label class="field">دورات قبل الطويلة<input class="input" name="cyclesBeforeLong" type="number" min="2" max="8" value="${state.focusSettings.cyclesBeforeLong}"></label></div>
+    <label class="check-line"><input type="checkbox" name="autoStartBreak" ${state.focusSettings.autoStartBreak?'checked':''}> بدء الراحة تلقائيًا بعد التركيز</label>
+    <button class="btn" style="margin-top:12px">حفظ الإعدادات</button></form></section>
+  <section class="card"><h2>📈 تركيزك</h2><p>اليوم: <strong>${Core.dashboardStats(state).focusToday} دقيقة</strong></p><p>إجمالي دقائق التركيز: <strong>${state.focusMinutesTotal}</strong></p>
+    ${state.focusHistory.slice(-7).reverse().map(x=>`<div class="free-slot"><span>${esc(x.date)} • ${x.mode==='focus'?'تركيز':'راحة'}${x.subject?' • '+esc(x.subject):''}</span><strong>${x.minutes} د</strong></div>`).join('')||'<p class="muted">لا جلسات مسجلة بعد.</p>'}</section>
+  </div>`;
+  app.querySelectorAll('[data-focus-mode]').forEach(b=>b.onclick=()=>{resetFocus(b.dataset.focusMode);render();});
+  app.querySelectorAll('[data-focus-min]').forEach(b=>b.onclick=()=>{state.focusSettings.focusMinutes=Number(b.dataset.focusMin);save();resetFocus('focus');render();});
+  $('#focusSubject').onchange=e=>{focus.subject=e.target.value;};
   $('#focusToggle').onclick=()=>focus.running?stopFocus(true):startFocus();
-  $('#focusReset').onclick=()=>{stopFocus();focus.seconds=focus.total;render();};
+  $('#focusReset').onclick=()=>{resetFocus(focus.mode);render();};
+  $('#focusSkip').onclick=()=>{resetFocus(focus.mode==='focus'?'break':'focus');render();};
+  $('#focusSettingsForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);
+    state.focusSettings={focusMinutes:+f.get('focusMinutes'),breakMinutes:+f.get('breakMinutes'),longBreakMinutes:+f.get('longBreakMinutes'),cyclesBeforeLong:+f.get('cyclesBeforeLong'),autoStartBreak:!!f.get('autoStartBreak')};
+    state=Core.migratePlannerState(state);save();resetFocus(focus.mode);render();toast('تم حفظ إعدادات المؤقت.');};
 }
 function startFocus(){
-  focus.running=true;clearInterval(timer);
-  timer=setInterval(()=>{focus.seconds--;const el=$('#focusClock'),bar=$('#focusBar');
-    if(el)el.textContent=clockText(focus.seconds*1000); if(bar)bar.style.width=(1-focus.seconds/focus.total)*100+'%';
-    if(focus.seconds<=0){stopFocus();focus.seconds=focus.total;state.focusSessions++;save();toast('أحسنت! اكتملت جلسة التركيز. خذ استراحة قصيرة.');if(view==='focus')render();}
-  },1000); render();
+  focus.running=true;focus.deadline=Date.now()+focus.remaining*1000;clearInterval(timer);
+  timer=setInterval(()=>{focus.remaining=Math.max(0,Math.ceil((focus.deadline-Date.now())/1000));
+    const el=$('#focusClock'),bar=$('#focusBar');
+    if(el)el.textContent=clockText(focus.remaining*1000);if(bar)bar.style.width=(1-focus.remaining/focus.total)*100+'%';
+    if(focus.remaining<=0)completeFocus();
+  },250);render();
 }
-function stopFocus(rerender){focus.running=false;clearInterval(timer);if(rerender)render();}
-
+function stopFocus(rerender){if(focus.running&&focus.deadline)focus.remaining=Math.max(0,Math.ceil((focus.deadline-Date.now())/1000));focus.running=false;focus.deadline=0;clearInterval(timer);if(rerender)render();}
+function completeFocus(){
+  const mode=focus.mode,minutes=Math.round(focus.total/60);
+  stopFocus();
+  state.focusHistory.push({date:today(),minutes,mode,subject:focus.subject||''});
+  if(mode==='focus'){state.focusSessions++;state.focusMinutesTotal+=minutes;}
+  save();
+  if(navigator.vibrate)navigator.vibrate([180,80,180]);
+  toast(mode==='focus'?'أحسنت! اكتملت جلسة التركيز. خذ استراحة قصيرة.':'انتهت الراحة. جاهز لجلسة تركيز جديدة؟');
+  if(mode==='focus'){focus.cycle++;resetFocus('break');if(state.focusSettings.autoStartBreak&&view==='focus'){startFocus();return;}}
+  else resetFocus('focus');
+  if(view==='focus')render();
+}
 /* البطاقات */
 function renderCards(app){
   if(!state.cards.length){app.innerHTML=`<section class="card"><h1>🃏 البطاقات التعليمية</h1><p class="muted">لا بطاقات بعد. أضف أول بطاقة من النموذج أسفل الصفحة.</p></section>`+cardFormHtml();bindCardForm();return;}
@@ -528,7 +539,7 @@ function renderPremium(app){
 /* الإعدادات والمزامنة والإدارة المحلية */
 function renderSettings(app){
   app.innerHTML=`<h1 class="sr-only">الإعدادات</h1><div class="grid">
-  <section class="card"><h2>🌍 الدولة</h2>
+  <section class="card"><h2>🌍 الدولة والملف</h2><label class="field">اسمك في الترحيب (اختياري)<input class="input" id="profileName" maxlength="60" value="${esc(state.profileName||'')}" placeholder="مثال: نوفا"></label>
     <label class="field">دولتك<select class="input" id="countrySelect">${Core.COUNTRIES.map(c=>`<option value="${c.id}" ${c.id===state.countryId?'selected':''}>${c.flag} ${c.name} — ${Core.priceLabel(c.id,'monthly')} شهريًا</option>`).join('')}</select></label>
     <label class="field">المدينة لمواقيت الصلاة<select class="input" id="settingsCitySelect">${country().cities.map(ct=>`<option value="${ct.id}" ${ct.id===city().id?'selected':''}>${ct.name}</option>`).join('')}</select></label><p class="muted">يتغير مظهر الدولة وسعر البريميوم والمدينة ومواقيت الصلاة فورًا، وتُحفظ مدينة كل دولة على حدة. لكل دولة تدريب بداية خاص بها، والقدرات والتحصيلي ومنهج الثانوية سعودية البداية.</p></section>
 
@@ -642,6 +653,7 @@ function renderSettings(app){
       const r=await apiCall('/api/sync');if(!r.data)return toast('لا بيانات على الخادم بعد.');
       const token=state.apiToken,base=state.apiBase;importState(r.data);state.apiToken=token;state.apiBase=base;state.syncUpdatedAt=r.updatedAt;save();render();
     }catch(err){toast(err.message);}};
+  $('#profileName').onchange=e=>{state.profileName=e.target.value.trim().slice(0,60);save();toast('تم حفظ الاسم.');};
   $('#countrySelect').onchange=e=>{state.countryId=e.target.value;state.prayerCache=null;prayerAttempted='';save();applyCountryTheme();render();toast('تم تغيير الدولة إلى '+country().name);};
   $('#settingsCitySelect').onchange=e=>{state.cityByCountry=state.cityByCountry||{};state.cityByCountry[state.countryId]=e.target.value;state.prayerCache=null;prayerAttempted='';save();render();toast('تم تغيير المدينة إلى '+city().name);};
   app.querySelectorAll('[data-theme]').forEach(b=>b.onclick=()=>{state.theme=b.dataset.theme;document.body.dataset.theme=state.theme;save();render();});
@@ -653,11 +665,11 @@ function renderSettings(app){
   $('#copySync').onclick=async()=>{const code=btoa(unescape(encodeURIComponent(JSON.stringify(exportableState()))));$('#syncCode').value=code;
     try{await navigator.clipboard.writeText(code);toast('تم نسخ كود المزامنة.');}catch(e){toast('انسخ الكود الظاهر يدويًا.');}};
   $('#importSync').onclick=()=>{try{importState(JSON.parse(decodeURIComponent(escape(atob($('#syncCode').value.trim())))));}catch(e){toast('كود المزامنة غير صالح.');}};
-  $('#resetBtn').onclick=()=>{if(confirm('سيتم حذف كل البيانات المحلية. هل أنت متأكد؟')){localStorage.removeItem(KEY);state=defaults();training=null;simulation=null;renderGate();render();}};
+  $('#resetBtn').onclick=()=>{if(confirm('سيتم حذف كل البيانات المحلية. هل أنت متأكد؟')){localStorage.removeItem(KEY);state=normalizeState(defaults());training=null;simulation=null;focus={mode:'focus',remaining:25*60,total:25*60,running:false,deadline:0,cycle:1,subject:''};renderGate();render();}};
 }
 function importState(data){
   if(!data||typeof data!=='object'||!Array.isArray(data.tasks))throw new Error('invalid');
-  state=Object.assign(defaults(),data);if(!DEMO_MODE){state.codes=[];state.orders=(state.orders||[]).filter(o=>!o.demo);}document.body.dataset.theme=state.theme;applyCountryTheme();save();renderGate();render();toast('تم استيراد البيانات بنجاح.');
+  state=normalizeState(data);document.body.dataset.theme=state.theme;applyCountryTheme();save();renderGate();render();toast('تم استيراد البيانات بنجاح.');
 }
 
 document.addEventListener('DOMContentLoaded',init);

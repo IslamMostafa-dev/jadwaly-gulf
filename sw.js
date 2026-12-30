@@ -1,5 +1,5 @@
-const CACHE='jadwaly-gulf-v6';
-const ASSETS=['./','./index.html','./css/styles.css','./js/core.js','./js/app.js','./data/questions.js','./data/tahsili.js','./data/curriculum.js','./data/gulf-exams.js','./manifest.webmanifest','./icons/icon.svg'];
+const CACHE='jadwaly-gulf-v7';
+const ASSETS=['./','./index.html','./css/styles.css','./js/core.js','./js/organizer.js','./js/app.js','./data/questions.js','./data/tahsili.js','./data/curriculum.js','./data/gulf-exams.js','./manifest.webmanifest','./icons/icon.svg'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',event=>{

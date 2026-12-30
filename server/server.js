@@ -231,7 +231,7 @@ function createServer(options={}){
       if(p==='/api/health'){
         let storageHealth;try{storageHealth=storage.health();}catch{storageHealth={ok:false,driver:storage.driver};}
         return send(req,res,storageHealth.ok?200:503,{ok:storageHealth.ok,service:'jadwaly-gulf',
-          version:'0.6.0',storage:storageHealth.driver,uptimeSeconds:Math.floor((Date.now()-startedAt)/1000),
+          version:'0.7.0',storage:storageHealth.driver,uptimeSeconds:Math.floor((Date.now()-startedAt)/1000),
           time:new Date().toISOString()});
       }
       if(p.startsWith('/api/')&&!rateLimit(req,'api'))
