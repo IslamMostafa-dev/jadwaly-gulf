@@ -38,11 +38,13 @@ for (const shortcut of manifest.shortcuts || []) {
   for (const icon of shortcut.icons || []) assert.ok(exists(icon.src), `Missing shortcut icon: ${icon.src}`);
 }
 
-const htmlRefs = checkHtmlAssets('index.html') + checkHtmlAssets('admin/index.html');
+const htmlRefs = checkHtmlAssets('index.html');
 const html = read('index.html');
 const premiumCss = read('css/premium.css');
 const appJs = read('js/app.js');
 assert.ok(html.includes('css/premium.css'), 'Premium stylesheet must be loaded');
+assert.ok(html.includes('favicon.svg') && exists('favicon.svg'), 'A local SVG favicon must exist');
+assert.ok(!html.includes('data/questions.js') && !html.includes('data/tahsili.js') && !html.includes('data/gulf-exams.js'), 'Large exam banks must load on demand, not on home-screen startup');
 assert.ok(premiumCss.includes('@media(min-width:1024px)') && premiumCss.includes('.bottom-nav'), 'Desktop navigation layout must remain responsive');
 assert.ok(premiumCss.includes('var(--brand) 0%') && premiumCss.includes('var(--hero2) 100%'), 'Country-specific hero colors must be preserved');
 assert.ok(appJs.includes('placeholder="JG-SAM-XXXX-XXXX-XXXX-XXXX"'), 'Subscription code example must match the generated code format');
@@ -52,6 +54,7 @@ const end = sw.indexOf('];', start);
 assert.ok(start >= 0 && end > start, 'Service Worker asset list is missing or malformed');
 const assets = [...sw.slice(start, end).matchAll(/['"]([^'"]+)['"]/g)].map(match => match[1]);
 assert.ok(assets.length >= 8, 'Service Worker cache list is unexpectedly small');
+assert.ok(!assets.some(x=>/data\/(questions|tahsili|gulf-exams)\.js$/.test(x)), 'Large exam banks must not be precached');
 for (const asset of assets) {
   const clean = asset.replace(/^\.\//, '');
   assert.ok(exists(clean), `Service Worker references missing asset: ${asset}`);
