@@ -1,6 +1,5 @@
 {
   "appId": "com.islammostafa.jadwalygulf",
   "appName": "جدولي الخليج",
-  "webDir": "www",
-  "bundledWebRuntime": false
+  "webDir": "www"
 }
