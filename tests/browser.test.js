@@ -31,7 +31,7 @@ const server=http.createServer((req,res)=>{
     page.on('pageerror',e=>errors.push(e.message));
     page.on('response',r=>{if(r.status()===404)missing.push(r.url());});
     await page.goto(base,{waitUntil:'domcontentloaded'});
-    await page.locator('[data-country="sa"]').click();
+    await page.locator('button[data-country="sa"]').click();
     const widths=[320,360,390,768,1280];
     const routes=['home','lessons','tasks','focus','plan','more','smart','print','exams','grades','calendar','notes','cards','qudrat','curriculum','library','prayer','guide','premium','settings'];
     for(const width of widths){
