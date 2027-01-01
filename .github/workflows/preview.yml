@@ -4,30 +4,41 @@ on:
   push:
     branches: ["premium-gulf-upgrade"]
   workflow_dispatch:
+    inputs:
+      publish_to_pages:
+        description: "Publish the safe static preview to GitHub Pages"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: gulf-preview
   cancel-in-progress: true
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build-preview:
+    name: Build safe mobile preview
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
-          enablement: true
+          node-version: "22"
+
+      - name: Verify app assets
+        run: node tests/assets.test.js
 
       - name: Prepare safe static preview
         run: |
@@ -39,12 +50,40 @@ jobs:
           test -f dist/sw.js
           test ! -e dist/admin
           test ! -e dist/server
+          find dist -type f | sort
 
-      - name: Upload preview artifact
+      - name: Upload downloadable preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: jadwaly-gulf-mobile-preview
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Enable/configure GitHub Pages
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_to_pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Upload GitHub Pages artifact
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_to_pages
         uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: dist/
 
+  deploy-pages:
+    name: Publish GitHub Pages preview
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_to_pages
+    needs: build-preview
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
       - name: Deploy preview
         id: deployment
         uses: actions/deploy-pages@v4
