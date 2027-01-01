@@ -4,6 +4,12 @@ on:
   push:
     branches: ["premium-gulf-upgrade"]
   workflow_dispatch:
+    inputs:
+      publish_to_pages:
+        description: "Attempt GitHub Pages deployment for this preview"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -57,17 +63,20 @@ jobs:
           retention-days: 7
 
       - name: Enable/configure GitHub Pages
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_to_pages
         uses: actions/configure-pages@v5
         with:
           enablement: true
 
       - name: Upload GitHub Pages artifact
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_to_pages
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist/
 
   deploy-pages:
     name: Publish GitHub Pages preview
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_to_pages
     needs: build-preview
     runs-on: ubuntu-latest
     environment:
