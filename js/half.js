@@ -266,7 +266,7 @@ function renderCalendar(app){
   const monthName=new Intl.DateTimeFormat('ar',{month:'long',year:'numeric'}).format(new Date(year,month,1));
   const selected=Core.calendarEventsForDate(state,calendarSelected);
   app.innerHTML=pageHead('شهرك في نظرة واحدة','📅 التقويم الشهري',
-    'تنقّل بين الشهور وشاهد الدروس المتكررة وجلسات المذاكرة والامتحانات والمهام، واضغط أي يوم لتفاصيله.',monthName)+`
+    'تنقّل بين الشهور وشاهد الدروس المتكررة وجلسات المذاكرة والامتحانات والمهام، واضغط أي يوم لتفاصيله.')+`
   <section class="card"><div class="row spread calendar-head">
     <button type="button" class="btn secondary" id="calPrev" aria-label="الشهر السابق">‹ السابق</button>
     <h2>${monthName}</h2>
