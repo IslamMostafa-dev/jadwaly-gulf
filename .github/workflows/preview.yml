@@ -1,8 +1,6 @@
 name: Jadwaly Gulf Preview
 
 on:
-  push:
-    branches: ["premium-gulf-upgrade"]
   workflow_dispatch:
 
 permissions:
