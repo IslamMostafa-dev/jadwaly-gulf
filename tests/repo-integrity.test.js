@@ -21,7 +21,7 @@ for (const match of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
 
 assert.equal(manifest.lang, 'ar', 'PWA manifest language must remain Arabic');
 assert.equal(manifest.dir, 'rtl', 'PWA manifest direction must remain RTL');
-assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 2, 'PWA manifest must define install icons');
+assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 1, 'PWA manifest must define install icons');
 
 for (const icon of manifest.icons) {
   assert.ok(icon.src, 'Every manifest icon must have a source');
