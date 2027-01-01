@@ -69,6 +69,22 @@ const server=http.createServer((req,res)=>{
       if(!await countryPage.locator('.prayer-hijri-date').count())throw new Error('Hijri date missing for '+country);
       await countryContext.close();
     }
+    const gpsContext=await browser.newContext({permissions:['geolocation'],geolocation:{latitude:24.7136,longitude:46.6753}});
+    const gpsPage=await gpsContext.newPage();
+    gpsPage.on('pageerror',e=>errors.push(e.message));
+    await gpsPage.goto(base,{waitUntil:'domcontentloaded'});
+    await gpsPage.locator('button[data-country="sa"]').click();
+    await gpsPage.goto(base+'#prayer',{waitUntil:'domcontentloaded'});
+    await gpsPage.locator('#prayerUseLocation').click();
+    await gpsPage.locator('.qibla-info').getByText('من موقعك الحالي',{exact:false}).waitFor();
+    if(!await gpsPage.locator('#prayerCompassToggle').count())throw new Error('Live compass control missing');
+    await gpsPage.evaluate(()=>{if(!('DeviceOrientationEvent' in window))window.DeviceOrientationEvent=function(){};});
+    await gpsPage.locator('#prayerCompassToggle').click();
+    await gpsPage.waitForTimeout(50);
+    await gpsPage.evaluate(()=>{const event=new Event('deviceorientationabsolute');Object.defineProperties(event,{alpha:{value:0},absolute:{value:true}});window.dispatchEvent(event);});
+    await gpsPage.waitForTimeout(80);
+    if(!await gpsPage.locator('#qiblaCompassStatus').getByText('البوصلة مفعّلة',{exact:false}).count())throw new Error('Live compass did not react to a device heading');
+    await gpsContext.close();
     if(errors.length)throw new Error('Browser console errors:\n'+errors.join('\n'));
     if(missing.length)throw new Error('404 responses:\n'+missing.join('\n'));
     await context.close();

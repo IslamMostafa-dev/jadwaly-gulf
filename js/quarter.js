@@ -4,6 +4,90 @@ window.JadwalyQuarterFactory=function(deps){
 const {Core,$,esc,today,uid,save,render,toast,country,city,prayerData,fetchPrayer,isPremium,fmtDate,go,curriculum,gulf,tahsili,questions,installState,requestInstall,requestNotifications}=deps;
 const state=new Proxy({},{get:(_,k)=>deps.state[k],set:(_,k,v)=>{deps.state[k]=v;return true;}});
 let library={country:'selected',grade:'all',subject:'all',query:''};
+let gpsLocation=null,compassListener=null,compassActive=false,compassHeading=null;
+function bearingFromCoordinates(lat,lon){
+  lat=Number(lat);lon=Number(lon);
+  if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return null;
+  const rad=Math.PI/180,phi1=lat*rad,phi2=21.422487*rad,delta=(39.826206-lon)*rad;
+  const y=Math.sin(delta),x=Math.cos(phi1)*Math.tan(phi2)-Math.sin(phi1)*Math.cos(delta);
+  return (Math.atan2(y,x)/rad+360)%360;
+}
+function nearestCity(lat,lon){
+  const rad=Math.PI/180;
+  let best=null;
+  for(const c of Core.COUNTRIES)for(const place of c.cities){
+    const dLat=(place.lat-lat)*rad,dLon=(place.lon-lon)*rad;
+    const a=Math.sin(dLat/2)**2+Math.cos(lat*rad)*Math.cos(place.lat*rad)*Math.sin(dLon/2)**2;
+    const km=6371*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+    if(!best||km<best.km)best={countryId:c.id,cityId:place.id,cityName:place.name,countryName:c.name,km};
+  }
+  return best;
+}
+function stopCompass(){
+  if(compassListener){
+    window.removeEventListener('deviceorientation',compassListener,true);
+    window.removeEventListener('deviceorientationabsolute',compassListener,true);
+  }
+  compassListener=null;compassActive=false;compassHeading=null;
+}
+function startCompass(){
+  if(!('DeviceOrientationEvent' in window)){
+    toast('مستشعر اتجاه الهاتف غير مدعوم في هذا المتصفح.');return;
+  }
+  const DeviceOrientation=window.DeviceOrientationEvent;
+  const permission=typeof DeviceOrientation.requestPermission==='function'
+    ?DeviceOrientation.requestPermission():Promise.resolve('granted');
+  Promise.resolve(permission).then(result=>{
+    if(result!=='granted'){toast('لم يتم السماح باستخدام مستشعر الاتجاه.');return;}
+    stopCompass();
+    let gotHeading=false;
+    compassListener=e=>{
+      let heading=null;
+      if(Number.isFinite(e.webkitCompassHeading))heading=e.webkitCompassHeading;
+      else if(Number.isFinite(e.alpha)&&(e.absolute||e.type==='deviceorientationabsolute')){
+        const screenAngle=Number(window.screen?.orientation?.angle||0);
+        heading=(360-e.alpha+screenAngle)%360;
+      }
+      if(heading==null)return;
+      gotHeading=true;compassActive=true;compassHeading=heading;
+      const bearing=bearingFromCoordinates(gpsLocation?.lat??city().lat,gpsLocation?.lon??city().lon);
+      const arrow=$('[data-qibla-arrow]'),status=$('#qiblaCompassStatus'),button=$('#prayerCompassToggle');
+      if(arrow&&bearing!=null)arrow.style.transform='rotate('+(bearing-heading)+'deg)';
+      if(status)status.textContent='البوصلة مفعّلة؛ السهم يوضح اتجاه القبلة بالنسبة لاتجاه الهاتف.';
+      if(button)button.textContent='إيقاف البوصلة';
+    };
+    window.addEventListener('deviceorientation',compassListener,true);
+    window.addEventListener('deviceorientationabsolute',compassListener,true);
+    window.setTimeout(()=>{
+      if(!gotHeading&&compassListener){
+        stopCompass();
+        const status=$('#qiblaCompassStatus');
+        if(status)status.textContent='لم يصل اتجاه من مستشعر الهاتف. استخدم الاتجاه الثابت أو جرّب متصفحًا يدعم البوصلة.';
+        const button=$('#prayerCompassToggle');if(button)button.textContent='تفعيل البوصلة';
+      }
+    },3500);
+  }).catch(()=>toast('تعذر تفعيل مستشعر اتجاه الهاتف.'));
+}
+function useCurrentLocation(){
+  if(!navigator.geolocation){toast('تحديد الموقع غير مدعوم في هذا المتصفح.');return;}
+  const button=$('#prayerUseLocation');if(button){button.disabled=true;button.textContent='جارٍ تحديد الموقع…';}
+  navigator.geolocation.getCurrentPosition(position=>{
+    gpsLocation={lat:position.coords.latitude,lon:position.coords.longitude};
+    const nearest=nearestCity(gpsLocation.lat,gpsLocation.lon);
+    if(nearest&&nearest.countryId===state.countryId&&nearest.km<=120){
+      state.cityByCountry[state.countryId]=nearest.cityId;
+      save();
+      toast('تم تحديد موقعك بالقرب من '+nearest.cityName+'. مواقيت الصلاة تستخدم المدينة الأقرب.');
+    }else{
+      toast('تم تحديد موقعك لاتجاه القبلة. لم نغيّر المدينة لأن أقرب مدينة مدعومة بعيدة أو في دولة أخرى؛ اختر مدينتك يدويًا للمواقيت.');
+    }
+    render();
+  },error=>{
+    const messages={1:'رفضت إذن الموقع. يمكنك اختيار المدينة يدويًا.',2:'تعذر تحديد موقعك حاليًا.',3:'انتهت مهلة تحديد الموقع. حاول مرة أخرى.'};
+    toast(messages[error.code]||'تعذر تحديد الموقع.');
+    if(button){button.disabled=false;button.textContent='استخدام موقعي الحالي';}
+  },{enableHighAccuracy:true,timeout:12000,maximumAge:300000});
+}
 
 function prefs(){state.preferences=Core.normalizePreferences(state.preferences);return state.preferences;}
 function countdownLabel(minutes){
@@ -64,11 +148,8 @@ function hijriDateInfo(date=new Date()){
   return {text:formatter.format(date),month,isRamadan:/رمضان|ramadan/i.test(month)};
 }
 function qiblaBearing(){
-  const place=city(),lat=Number(place.lat),lon=Number(place.lon);
-  if(!Number.isFinite(lat)||!Number.isFinite(lon))return null;
-  const rad=Math.PI/180,phi1=lat*rad,phi2=21.422487*rad,delta=(39.826206-lon)*rad;
-  const y=Math.sin(delta),x=Math.cos(phi1)*Math.tan(phi2)-Math.sin(phi1)*Math.cos(delta);
-  return (Math.atan2(y,x)/rad+360)%360;
+  const place=city();
+  return bearingFromCoordinates(gpsLocation?.lat??place.lat,gpsLocation?.lon??place.lon);
 }
 function renderPrayer(app){
   const p=prayerData(),next=nextPrayerInfo(),pref=prefs().prayer;
@@ -86,17 +167,25 @@ function renderPrayer(app){
       <p class="muted small">المصدر: ${esc(p.source)} • المنطقة الزمنية: ${esc(p.timezone||country().timezone)} • العصر: ${p.asrSchool==='hanafi'?'الحنفي':'الجمهور'}.</p>
       <p class="alert" style="margin:12px 0 0">${esc(p.accuracy||'قد تختلف الدقائق حسب طريقة الحساب؛ تحقق من تقويم مدينتك/مسجدك.')} عند الاتصال تُجلب المواقيت من Aladhan بالطريقة والمذهب المختارين، ودون اتصال يُستخدم حساب شمسي محلي تقريبي.</p>
     </section>
-    <section class="card qibla-card"><div><h2>🧭 اتجاه القبلة</h2>
-      <p class="muted small">الاتجاه التقريبي من ${esc(city().name)} إلى الكعبة</p>
-      ${qibla==null?'<p class="muted">إحداثيات المدينة غير متاحة.</p>':`<strong class="qibla-degree">${Math.round(qibla)}°</strong><p class="muted small">من اتجاه الشمال مع عقارب الساعة</p>`}
-      <p class="muted small">المؤشر ثابت حسب موقع المدينة المختارة، وليس بوصلة حسّاسة لاتجاه الهاتف.</p>
+    <section class="card qibla-card"><div class="qibla-info"><h2>🧭 اتجاه القبلة</h2>
+      <p class="muted small">${gpsLocation?'من موقعك الحالي':'من '+esc(city().name)} إلى الكعبة</p>
+      ${qibla==null?'<p class="muted">إحداثيات الموقع غير متاحة.</p>':`<strong class="qibla-degree">${Math.round(qibla)}°</strong><p class="muted small">من اتجاه الشمال مع عقارب الساعة</p>`}
+      <div class="row qibla-actions"><button type="button" class="btn secondary" id="prayerUseLocation">استخدام موقعي الحالي</button><button type="button" class="btn secondary" id="prayerCompassToggle">${compassActive?"إيقاف البوصلة":"تفعيل البوصلة"}</button></div>
+      <p class="muted small" id="qiblaCompassStatus" aria-live="polite">${compassActive?"البوصلة مفعّلة؛ السهم يوضح اتجاه القبلة بالنسبة لاتجاه الهاتف.":"الاتجاه الثابت يعتمد على المدينة المختارة. تحديد الموقع اختياري ولا يُحفظ على الخادم."}</p>
     </div>
-    ${qibla==null?'':`<div class="qibla-dial" role="img" aria-label="اتجاه القبلة ${Math.round(qibla)} درجة"><span class="qibla-north">ش</span><span class="qibla-arrow" style="transform:rotate(${qibla}deg)">▲</span><span class="qibla-center">الكعبة</span></div>`}
+    ${qibla==null?'':`<div class="qibla-dial" role="img" aria-label="اتجاه القبلة ${Math.round(qibla)} درجة"><span class="qibla-north">ش</span><span class="qibla-arrow" data-qibla-arrow style="transform:rotate(${qibla!=null&&compassActive&&compassHeading!=null?qibla-compassHeading:qibla}deg)">▲</span><span class="qibla-center">القبلة</span></div>`}
     </section>
     <section class="card"><h2>إعدادات الصلاة والتنبيه</h2>${prayerSettingsHtml('prayer')}</section>
   </div>
   ${hijri.isRamadan?`<section class="card ramadan-note"><h2>🌙 وضع رمضان</h2><p>رمضان حسب التقويم الهجري في جهازك. اعتبر الفجر بداية الإمساك والمغرب وقت الإفطار، وتحقق من تقويم المسجد المحلي عند اختلاف الدقائق.</p></section>`:''}`;
   bindPrayerSettings('prayer');
+  const locationButton=$('#prayerUseLocation');
+  if(locationButton)locationButton.onclick=useCurrentLocation;
+  const compassButton=$('#prayerCompassToggle');
+  if(compassButton)compassButton.onclick=()=>{
+    if(compassActive){stopCompass();compassButton.textContent='تفعيل البوصلة';$('#qiblaCompassStatus').textContent='تم إيقاف البوصلة؛ الاتجاه الثابت ما زال متاحًا.';}
+    else startCompass();
+  };
   fetchPrayer();
 }
 

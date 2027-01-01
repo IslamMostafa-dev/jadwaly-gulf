@@ -27,3 +27,7 @@ assert.ok(css.includes('.curriculum-source-list')&&css.includes('.compact-curric
 
 assert.ok(quarter.includes('function qiblaBearing')&&quarter.includes('function hijriDateInfo'),'Prayer page must provide Qibla bearing and Hijri date');
 assert.ok(quarter.includes('ramadan-note'),'Prayer page must include a contextual Ramadan state');
+
+assert.ok(quarter.includes('function useCurrentLocation')&&quarter.includes('navigator.geolocation.getCurrentPosition'),'Prayer page must offer explicit opt-in geolocation');
+assert.ok(quarter.includes('function startCompass')&&quarter.includes('requestPermission'),'Prayer page must request permission before using device compass');
+assert.ok(quarter.includes('data-qibla-arrow')&&quarter.includes('function nearestCity'),'Live compass must rotate Qibla relative to heading and match nearby supported cities');
