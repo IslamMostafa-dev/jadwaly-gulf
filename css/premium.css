@@ -30,3 +30,30 @@ html{scroll-padding-top:88px}body{background:radial-gradient(ellipse at 90% 0%,r
 @media(max-width:900px){.stat-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.dashboard-grid{gap:13px}}
 @media(max-width:600px){.app{padding:14px 11px 34px}.topbar{padding:10px 13px}.dashboard-hero{min-height:245px;padding:23px 19px}.dashboard-hero-main{max-width:100%}.hero-motif{inset-inline-end:-2%;top:10%;transform:none;font-size:100px;opacity:.12}.hero h1{font-size:30px}.hero p{font-size:.94rem;max-width:95%}.hero .row{gap:8px}.hero .btn{flex:1 1 auto;padding-inline:12px;font-size:.88rem}.stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0 16px}.stat-card{padding:13px;border-radius:16px}.stat-card>span{width:34px;height:34px;margin-bottom:8px}.stat-card strong{font-size:1.25rem}.stat-card small{font-size:.78rem}.dashboard-grid{grid-template-columns:1fr;gap:12px}.dashboard-grid>.card,.card{padding:16px;border-radius:18px}.dashboard-grid .span-2{grid-column:auto}.bottom-nav{width:calc(100% - 18px);bottom:max(7px,env(safe-area-inset-bottom));gap:2px;padding:5px;border-radius:17px}.bottom-nav button{min-height:50px;padding:5px 0;font-size:18px}.bottom-nav span{font-size:9px}.page-head{align-items:flex-start;flex-direction:column}}
 @media(prefers-reduced-motion:reduce){.stat-card,.btn,.more-card,.country-grid button{transition:none}.stat-card:hover,.btn:hover,.more-card:hover{transform:none}}
+
+/* Preserve the desktop side navigation layout from the base stylesheet. */
+@media(min-width:1024px){
+  .bottom-nav{
+    inset-inline:auto;
+    inset-inline-start:0;
+    top:0;
+    bottom:0;
+    width:228px;
+    max-width:none;
+    transform:none;
+    border-radius:0;
+    grid-template-columns:1fr;
+    align-content:start;
+    gap:7px;
+    padding:calc(92px + env(safe-area-inset-top)) 14px calc(18px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
+  }
+  .bottom-nav button{display:flex;align-items:center;gap:12px;text-align:right;padding:12px 14px;min-height:54px}
+  .bottom-nav span{display:inline;font-size:15px}
+  .topbar{margin-inline-start:-228px;padding-inline-start:calc(228px + max(18px,env(safe-area-inset-left)))}
+  .app{max-width:1240px;padding:24px clamp(18px,3vw,38px) 42px}
+  .toast{inset-inline-start:calc(244px + env(safe-area-inset-left));bottom:24px}
+  .floating-zaghlool{bottom:24px}
+}
+@media(max-width:1023px){
+  .bottom-nav{left:50%;right:auto;transform:translateX(-50%)}
+}
