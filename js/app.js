@@ -737,6 +737,7 @@ function renderSettings(app){
     <label class="field">كود المزامنة<textarea class="input code" id="syncCode" rows="4" dir="ltr" autocomplete="off" spellcheck="false" placeholder="الصق كودًا هنا للاستيراد"></textarea></label>
     <div class="row"><button class="btn secondary" id="copySync">نسخ كودي</button><button class="btn secondary" id="importSync">استيراد الكود</button></div></section>
 
+  <section class="card"><h2>☁️ الحساب والمزامنة السحابية</h2><p class="alert">تسجيل الدخول والمزامنة عبر الخادم غير متاحين في النسخة المنشورة حاليًا. بياناتك محفوظة محليًا؛ استخدم تصدير/استيراد النسخة الاحتياطية لنقلها بين الأجهزة.</p></section>
   <section class="card" hidden><h2>👤 الحساب والمزامنة السحابية (غير متاحة حاليًا)</h2>
     <p class="muted small">من غير عنوان خادم يبقى التطبيق محليًا بالكامل. عند ضبط خادم جدولي يمكنك إنشاء حساب ومزامنة بياناتك وتفعيل أكواد الخادم.</p>
     <label class="field">عنوان الخادم API<input class="input code" id="apiBase" type="url" inputmode="url" autocomplete="off" spellcheck="false" dir="ltr" placeholder="https://api.example.com" value="${esc(state.apiBase||'')}"></label>
