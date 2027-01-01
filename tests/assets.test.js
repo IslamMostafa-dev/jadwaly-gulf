@@ -47,7 +47,7 @@ assert.ok(html.includes('favicon.svg') && exists('favicon.svg'), 'A local SVG fa
 assert.ok(!html.includes('data/questions.js') && !html.includes('data/tahsili.js') && !html.includes('data/gulf-exams.js'), 'Large exam banks must load on demand, not on home-screen startup');
 assert.ok(premiumCss.includes('@media(min-width:1024px)') && premiumCss.includes('.bottom-nav'), 'Desktop navigation layout must remain responsive');
 assert.ok(premiumCss.includes('var(--brand) 0%') && premiumCss.includes('var(--hero2) 100%'), 'Country-specific hero colors must be preserved');
-assert.ok(appJs.includes('placeholder="JG-SAM-XXXX-XXXX-XXXX-XXXX"'), 'Subscription code example must match the generated code format');
+assert.ok(!appJs.includes('placeholder="JG-SAM-XXXX-XXXX-XXXX-XXXX"'), 'Public subscription redemption must remain hidden until server deployment');
 const sw = read('sw.js');
 const start = sw.indexOf('const ASSETS=[');
 const end = sw.indexOf('];', start);
