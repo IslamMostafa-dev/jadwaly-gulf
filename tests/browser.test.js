@@ -9,7 +9,7 @@ const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=
 const server=http.createServer((req,res)=>{
   const url=new URL(req.url,'http://127.0.0.1');
   const pathname=decodeURIComponent(url.pathname);
-  const relative=pathname==='/'?'index.html':pathname.replace(/^\\/+/, '');
+  const relative=pathname==='/'?'index.html':pathname.slice(1);
   const file=path.resolve(root,relative);
   if(!file.startsWith(root+path.sep)&&file!==path.join(root,'index.html')){res.writeHead(403);return res.end();}
   fs.stat(file,(err,st)=>{
