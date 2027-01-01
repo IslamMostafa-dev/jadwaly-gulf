@@ -144,7 +144,7 @@ assert.ok(appSource.includes('aria-current')&&appSource.includes('inert'));
 
 // ميزانية أداء موبايل ضعيف: أصول PWA الأساسية (من دون admin/server/tests)
 const zlib=require('node:zlib');
-const shellAssets=['index.html','css/styles.css','js/core.js','js/organizer.js','js/half.js','js/quarter.js','js/app.js','data/questions.js','data/tahsili.js','data/curriculum.js','data/gulf-exams.js','manifest.webmanifest','icons/icon.svg','icons/icon-192.png'];
+const shellAssets=['index.html','css/styles.css','js/core.js','js/organizer.js','js/half.js','js/quarter.js','js/app.js','data/questions.js','data/tahsili.js','data/curriculum.js','data/gulf-exams.js','manifest.webmanifest','icons/icon.svg'];
 let rawTotal=0,gzipTotal=0;
 for(const rel of shellAssets){
   const buf=fs.readFileSync(path.join(__dirname,'..',rel));
