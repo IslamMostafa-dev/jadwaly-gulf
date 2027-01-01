@@ -7,3 +7,7 @@ server/backups/
 *.env
 !server/.env.example
 node_modules/
+www/
+android/
+.gradle/
+.idea/
