@@ -7,7 +7,7 @@
   "private": true,
   "scripts": {
     "start": "node server/server.js",
-    "test": "node tests/core.test.js && node tests/server.test.js",
+    "test": "node tests/assets.test.js && node tests/core.test.js && node tests/server.test.js",
     "check": "node --check js/core.js && node --check js/organizer.js && node --check js/half.js && node --check js/quarter.js && node --check js/app.js && node --check admin/admin.js && node --check server/server.js && node --check server/storage.js && node --check data/questions.js && node --check data/tahsili.js && node --check data/curriculum.js && node --check data/gulf-exams.js && node --check sw.js"
   },
   "version": "1.0.0"
