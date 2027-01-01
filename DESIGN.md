@@ -3,15 +3,15 @@ version: alpha
 name: "جدولي Plus — دول الخليج"
 description: "منظّم دراسة عربي RTL يعمل محليًا أولًا، مع هوية خليجية قابلة للتبديل حسب الدولة."
 colors:
-  primary: "#0B6E5D"
-  primary-strong: "#0A8A72"
-  background: "#F4F7F5"
+  primary: "#7564DC"
+  primary-strong: "#9185ED"
+  background: "#F5F6FC"
   surface: "#FFFFFF"
-  text: "#17312B"
-  muted: "#63756F"
-  border: "#DCE7E2"
+  text: "#202342"
+  muted: "#777B98"
+  border: "#ECECF5"
   danger: "#B42318"
-  accent: "#C99700"
+  accent: "#C8A95B"
 typography:
   arabic:
     fontFamily: "system-ui, -apple-system, 'Segoe UI', Tahoma, Arial, sans-serif"
@@ -38,7 +38,7 @@ components:
 ## Overview
 
 ### Creative North Star
-A calm study desk translated into a compact Arabic-first digital workspace: clear paper-like surfaces, a deep botanical green action color, and small country-specific accents. The product should feel like a reliable school planner, not a finance dashboard or a gamified social feed.
+A calm study desk translated into a compact Arabic-first digital workspace: clear paper-like surfaces, a deep purple action color, and small subtle country-specific accents. The product should feel like a reliable school planner, not a finance dashboard or a gamified social feed.
 
 ### Product context and register
 - **Audience and primary job:** Students organizing lessons, tasks, revision sessions, exams, and study progress across six Gulf countries.
@@ -53,7 +53,7 @@ A calm study desk translated into a compact Arabic-first digital workspace: clea
 
 ## Colors
 
-The default palette uses botanical green for primary actions, pale green-gray page surfaces, white cards, and muted green text. Danger red is reserved for destructive or invalid states; gold is a restrained premium/high-attention accent. Dark and sand themes remap the same semantic roles rather than changing their meaning. Country themes may adjust the hero/accent identity, but must retain text contrast and consistent action semantics.
+The default palette uses the Egyptian Jadwaly Plus navy-and-purple identity, pale lavender-gray page surfaces, white cards, and muted indigo text. Danger red is reserved for destructive or invalid states; gold is a restrained premium/high-attention accent. Dark and sand themes remap the same semantic roles rather than changing their meaning. Country themes may adjust the hero/accent identity, but must retain text contrast and consistent action semantics.
 
 Runtime mapping: `--brand` / `--brand2` are primary action colors; `--bg` is the page surface; `--card` is the raised surface; `--ink` and `--muted` are text roles; `--line` is the divider/border; `--danger` is destructive; `--gold` and `--accent` are expressive accents.
 
@@ -79,7 +79,7 @@ Controls use rounded rectangles, cards use medium-to-large radii, and the hero m
 Buttons, inputs, options, and navigation items must expose visible focus, selected, disabled, and busy states. Reduced-motion preferences disable nonessential transitions. Destructive states use text plus semantic styling, never color alone.
 
 ### Buttons and actions
-Primary actions use the brand green; secondary actions use transparent surfaces with a brand border; premium/attention actions use restrained gold; destructive actions use danger red and remain separated from routine actions. Controls should retain stable dimensions during asynchronous work.
+Primary actions use the Jadwaly purple; secondary actions use transparent surfaces with a brand border; premium/attention actions use restrained gold; destructive actions use danger red and remain separated from routine actions. Controls should retain stable dimensions during asynchronous work.
 
 ### Navigation and data display
 Mobile navigation stays fixed at the bottom with safe-area padding. Desktop navigation must remain available without crowding the content. Data tables use semantic table markup inside a bounded scroll region. Empty states explain the next useful action.
