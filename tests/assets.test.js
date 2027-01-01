@@ -8,6 +8,8 @@ const exists=rel=>fs.existsSync(path.join(root,rel));
 const html=read('index.html');
 const manifest=JSON.parse(read('manifest.webmanifest'));
 const sw=read('sw.js');
+const premiumCss=read('css/premium.css');
+const appJs=read('js/app.js');
 
 const refs=[];
 for(const match of html.matchAll(/<(?:script|link)[^>]*?(?:src|href)=["']([^"']+)["'][^>]*>/gi)){
@@ -16,6 +18,9 @@ for(const match of html.matchAll(/<(?:script|link)[^>]*?(?:src|href)=["']([^"']+
   refs.push(ref.split(/[?#]/)[0]);
 }
 for(const ref of refs)assert.ok(exists(ref),`HTML asset is missing: ${ref}`);
+assert.ok(html.includes('css/premium.css'),'Premium stylesheet must be loaded');
+assert.ok(premiumCss.includes('@media(min-width:1024px)')&&premiumCss.includes('.bottom-nav'),'Desktop navigation layout must remain responsive');
+assert.ok(appJs.includes('placeholder="JG-SAM-XXXX-XXXX-XXXX-XXXX"'),'Subscription code example must match the generated code format');
 
 assert.ok(manifest.start_url==='./index.html','PWA start_url must remain relative');
 assert.ok(manifest.scope==='./','PWA scope must remain relative');
