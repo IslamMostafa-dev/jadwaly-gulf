@@ -1,0 +1,9 @@
+{
+  "appId": "com.jadwaly.gulf",
+  "appName": "جدولي Plus",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  }
+}
