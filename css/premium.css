@@ -200,3 +200,10 @@ body{line-height:1.55}
 .ramadan-note{margin-top:10px;background:color-mix(in srgb,var(--accent) 12%,var(--card));border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
 .ramadan-note h2{margin:0 0 5px}.ramadan-note p{margin:0;font-size:.88rem}
 @media(max-width:420px){.qibla-card{gap:8px}.qibla-dial{flex-basis:94px;width:94px;height:94px}.qibla-center{bottom:13px}}
+
+/* Location-aware Qibla and optional live device compass */
+.qibla-info{min-width:0;flex:1}
+.qibla-actions{flex-wrap:wrap;margin-top:10px}
+.qibla-actions .btn{min-height:38px;font-size:.78rem;padding:8px 11px}
+.qibla-arrow{transition:transform .18s ease;will-change:transform}
+@media(max-width:560px){.qibla-card{align-items:flex-start;flex-wrap:wrap}.qibla-actions .btn{flex:1 1 145px}}
