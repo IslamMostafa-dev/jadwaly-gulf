@@ -1,6 +1,8 @@
 name: Jadwaly Gulf Preview
 
 on:
+  push:
+    branches: ["premium-gulf-upgrade"]
   workflow_dispatch:
 
 permissions:
@@ -24,6 +26,8 @@ jobs:
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
+        with:
+          enablement: true
 
       - name: Prepare safe static preview
         run: |
