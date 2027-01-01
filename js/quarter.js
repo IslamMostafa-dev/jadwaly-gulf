@@ -55,13 +55,30 @@ function bindPrayerSettings(prefix='prayer'){
     toast(await fetchPrayer(true)?'تم تحديث مواقيت الصلاة.':'تعذر جلب المواقيت؛ المعروض هو الحساب المحلي التقريبي.');
   };
 }
+function hijriDateInfo(date=new Date()){
+  let formatter;
+  try{formatter=new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura',{day:'numeric',month:'long',year:'numeric'});}
+  catch(e){formatter=new Intl.DateTimeFormat('ar-SA-u-ca-islamic',{day:'numeric',month:'long',year:'numeric'});}
+  const parts=formatter.formatToParts(date);
+  const month=parts.find(p=>p.type==='month')?.value||'';
+  return {text:formatter.format(date),month,isRamadan:/رمضان|ramadan/i.test(month)};
+}
+function qiblaBearing(){
+  const place=city(),lat=Number(place.lat),lon=Number(place.lon);
+  if(!Number.isFinite(lat)||!Number.isFinite(lon))return null;
+  const rad=Math.PI/180,phi1=lat*rad,phi2=21.422487*rad,delta=(39.826206-lon)*rad;
+  const y=Math.sin(delta),x=Math.cos(phi1)*Math.tan(phi2)-Math.sin(phi1)*Math.cos(delta);
+  return (Math.atan2(y,x)/rad+360)%360;
+}
 function renderPrayer(app){
   const p=prayerData(),next=nextPrayerInfo(),pref=prefs().prayer;
+  const hijri=hijriDateInfo(),qibla=qiblaBearing();
   app.innerHTML=`<section class="page-head"><div><p class="eyebrow">${country().flag} ${country().name} • ${esc(city().name)}</p>
     <h1>🕌 مواقيت الصلاة</h1><p class="muted">الدولة والمدينة وطريقة الحساب ومذهب العصر والتنبيه، مع عدّ تنازلي للصلاة التالية.</p></div>
     <span class="pill">${esc(p.methodName||Core.prayerMethod(state.countryId,pref.method).name)}</span></section>
   <section class="hero prayer-hero"><div><p class="eyebrow">الصلاة التالية</p><h2><span data-prayer-next-name>${next.name}${next.tomorrow?' غدًا':''}</span> • <span data-prayer-next-time>${next.time}</span></h2>
-    <p>متبقي تقريبًا <strong data-prayer-countdown>${countdownLabel(next.remainingMinutes)}</strong></p></div>
+    <p>متبقي تقريبًا <strong data-prayer-countdown>${countdownLabel(next.remainingMinutes)}</strong></p>
+    <p class="prayer-hijri-date">${esc(hijri.text)} ${hijri.isRamadan?'• 🌙 رمضان كريم':''}</p></div>
     <div class="prayer-next-time" aria-hidden="true">🕌</div></section>
   <div class="dashboard-grid">
     <section class="card"><h2>مواقيت اليوم — ${esc(p.city)}</h2>
@@ -69,8 +86,16 @@ function renderPrayer(app){
       <p class="muted small">المصدر: ${esc(p.source)} • المنطقة الزمنية: ${esc(p.timezone||country().timezone)} • العصر: ${p.asrSchool==='hanafi'?'الحنفي':'الجمهور'}.</p>
       <p class="alert" style="margin:12px 0 0">${esc(p.accuracy||'قد تختلف الدقائق حسب طريقة الحساب؛ تحقق من تقويم مدينتك/مسجدك.')} عند الاتصال تُجلب المواقيت من Aladhan بالطريقة والمذهب المختارين، ودون اتصال يُستخدم حساب شمسي محلي تقريبي.</p>
     </section>
+    <section class="card qibla-card"><div><h2>🧭 اتجاه القبلة</h2>
+      <p class="muted small">الاتجاه التقريبي من ${esc(city().name)} إلى الكعبة</p>
+      ${qibla==null?'<p class="muted">إحداثيات المدينة غير متاحة.</p>':`<strong class="qibla-degree">${Math.round(qibla)}°</strong><p class="muted small">من اتجاه الشمال مع عقارب الساعة</p>`}
+      <p class="muted small">المؤشر ثابت حسب موقع المدينة المختارة، وليس بوصلة حسّاسة لاتجاه الهاتف.</p>
+    </div>
+    ${qibla==null?'':`<div class="qibla-dial" role="img" aria-label="اتجاه القبلة ${Math.round(qibla)} درجة"><span class="qibla-north">ش</span><span class="qibla-arrow" style="transform:rotate(${qibla}deg)">▲</span><span class="qibla-center">الكعبة</span></div>`}
+    </section>
     <section class="card"><h2>إعدادات الصلاة والتنبيه</h2>${prayerSettingsHtml('prayer')}</section>
-  </div>`;
+  </div>
+  ${hijri.isRamadan?`<section class="card ramadan-note"><h2>🌙 وضع رمضان</h2><p>رمضان حسب التقويم الهجري في جهازك. اعتبر الفجر بداية الإمساك والمغرب وقت الإفطار، وتحقق من تقويم المسجد المحلي عند اختلاف الدقائق.</p></section>`:''}`;
   bindPrayerSettings('prayer');
   fetchPrayer();
 }
