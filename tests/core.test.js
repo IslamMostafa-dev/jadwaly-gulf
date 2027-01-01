@@ -347,7 +347,7 @@ assert.ok(manifest.shortcuts.some(x=>x.url.includes('#library')));
 // 1.0: أيقونات وروابط نسبية وقوالب طباعة وحصص محاكاة
 assert.ok(manifest.icons.some(x=>x.src==='icons/icon.svg'&&x.type==='image/svg+xml'));
 assert.equal(manifest.scope,'./');assert.equal(manifest.start_url,'./index.html');
-assert.ok(indexSource.includes('href="icons/icon.svg"'));
+assert.ok(indexSource.includes('href="favicon.svg"'));
 assert.ok(!swSource.includes('icon-192.png')&&!swSource.includes('icon-512.png')&&!swSource.includes('apple-touch-icon.png'),'لا مراجع لأيقونات غير موجودة');
 for(const tpl of ['classic','color','minimal','ocean','desert','palm','royal','mono','soft','bold'])
   assert.equal(Core.normalizePrintSettings({template:tpl}).template,tpl,tpl);
