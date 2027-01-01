@@ -79,7 +79,8 @@ const server=http.createServer((req,res)=>{
     await gpsPage.locator('.qibla-info').getByText('من موقعك الحالي',{exact:false}).waitFor();
     if(!await gpsPage.locator('#prayerCompassToggle').count())throw new Error('Live compass control missing');
     await gpsPage.locator('#prayerCompassToggle').click();
-    await gpsPage.evaluate(()=>{if(typeof DeviceOrientationEvent==='function')window.dispatchEvent(new DeviceOrientationEvent('deviceorientationabsolute',{alpha:0,absolute:true}));});
+    await gpsPage.waitForTimeout(50);
+    await gpsPage.evaluate(()=>{if(!('DeviceOrientationEvent' in window))window.DeviceOrientationEvent=function(){};const event=new Event('deviceorientationabsolute');Object.defineProperties(event,{alpha:{value:0},absolute:{value:true}});window.dispatchEvent(event);});
     await gpsPage.waitForTimeout(80);
     if(!await gpsPage.locator('#qiblaCompassStatus').getByText('البوصلة مفعّلة',{exact:false}).count())throw new Error('Live compass did not react to a device heading');
     await gpsContext.close();
