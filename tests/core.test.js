@@ -125,7 +125,7 @@ assert.ok(appSource.includes('const DEMO_MODE=IS_LOCAL_DEV'));
 assert.ok(appSource.includes('وضع إنتاج: لا توليد أكواد ولا محاكاة دفع'));
 assert.ok(appSource.includes('/api/auth/password-reset/request'));
 const swSource=fs.readFileSync(path.join(__dirname,'../sw.js'),'utf8');
-assert.ok(swSource.includes("jadwaly-gulf-v10")&&swSource.includes("(api|admin)")&&swSource.includes("mode==='navigate'"));
+assert.ok(swSource.includes("jadwaly-gulf-v11")&&swSource.includes("(api|admin)")&&swSource.includes("mode==='navigate'"));
 assert.ok(appSource.includes('/api/me/export')&&appSource.includes('/api/me/delete'));
 assert.ok(appSource.includes('/api/me/sessions/revoke'));
 assert.ok(appSource.includes('/api/auth/email-verification/request'));
