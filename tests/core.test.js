@@ -344,17 +344,14 @@ const manifest=JSON.parse(fs.readFileSync(path.join(__dirname,'../manifest.webma
 assert.ok(manifest.shortcuts.some(x=>x.url.includes('#prayer')));
 assert.ok(manifest.shortcuts.some(x=>x.url.includes('#library')));
 
-// 1.0: أيقونات وروابط نسبية وقوالب طباعة وحصص محاكاة
-for(const [rel,w,h] of [['icons/icon-192.png',192,192],['icons/icon-512.png',512,512],['icons/apple-touch-icon.png',180,180]]){
-  const buf=fs.readFileSync(path.join(__dirname,'..',rel));
-  assert.equal(buf.subarray(1,4).toString(),'PNG',rel);
-  assert.equal(buf.readUInt32BE(16),w,rel+' width');assert.equal(buf.readUInt32BE(20),h,rel+' height');
-}
-assert.ok(manifest.icons.some(x=>x.src==='icons/icon-192.png'&&x.sizes==='192x192'));
-assert.ok(manifest.icons.some(x=>x.src==='icons/icon-512.png'&&x.sizes==='512x512'));
+// 1.0: أيقونة SVG الموجودة فعليًا وروابط نسبية وقوالب طباعة وحصص محاكاة
+const iconSvg=fs.readFileSync(path.join(__dirname,'../icons/icon.svg'),'utf8');
+assert.ok(iconSvg.includes('<svg')&&iconSvg.includes('ج+'),'أيقونة SVG صالحة وموجودة');
+assert.ok(manifest.icons.some(x=>x.src==='icons/icon.svg'&&x.type==='image/svg+xml'));
 assert.equal(manifest.scope,'./');assert.equal(manifest.start_url,'./index.html');
-assert.ok(indexSource.includes('href="icons/apple-touch-icon.png"')&&indexSource.includes('href="icons/icon-192.png"'));
-assert.ok(!swSource.includes('icon-512.png')&&!swSource.includes('apple-touch-icon.png'),'لا تخزين مسبق للأيقونات الكبيرة');
+assert.ok(indexSource.includes('href="icons/icon.svg"'));
+assert.ok(swSource.includes('./icons/icon.svg'));
+assert.ok(!manifest.icons.some(x=>/\\.png$/i.test(x.src)),'لا تشير manifest إلى أيقونات PNG غير موجودة');
 for(const tpl of ['classic','color','minimal','ocean','desert','palm','royal','mono','soft','bold'])
   assert.equal(Core.normalizePrintSettings({template:tpl}).template,tpl,tpl);
 for(const track of ['scientific','theoretical']){
