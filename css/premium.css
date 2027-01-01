@@ -4,7 +4,7 @@ html{scroll-padding-top:88px}body{background:radial-gradient(ellipse at 90% 0%,r
 .topbar{padding:13px max(18px,calc((100vw - 1120px)/2));background:rgba(255,255,255,.9);border-bottom:1px solid rgba(12,65,46,.09);box-shadow:0 5px 24px rgba(17,49,37,.035)}
 .brand{gap:12px}.brand strong{font-size:1.05rem;letter-spacing:-.3px}.brand small{font-size:.75rem;margin-top:3px}
 .logo{background:linear-gradient(145deg,#08734f,#0b4537 70%,#c4a45e);box-shadow:0 8px 18px rgba(6,91,61,.22);border:1px solid rgba(255,255,255,.24)}
-.app{max-width:1120px;padding:24px 18px 42px}.hero{border-radius:30px;padding:clamp(24px,4vw,42px);box-shadow:0 22px 55px rgba(6,66,45,.18);background:linear-gradient(120deg,#07553d 0%,#087b55 48%,#123f37 100%)}
+.app{max-width:1120px;padding:24px 18px 42px}.hero{border-radius:30px;padding:clamp(24px,4vw,42px);box-shadow:0 22px 55px rgba(6,66,45,.18);background:linear-gradient(120deg,var(--brand) 0%,var(--brand2) 48%,var(--hero2) 100%)}
 .dashboard-hero{min-height:250px;display:flex;align-items:center;position:relative;isolation:isolate}
 .dashboard-hero:before{content:"";position:absolute;z-index:-1;inset:0;background:radial-gradient(circle at 82% 20%,rgba(221,190,117,.22),transparent 25%),linear-gradient(135deg,transparent 50%,rgba(255,255,255,.06));pointer-events:none}
 .dashboard-hero:after{content:"";position:absolute;z-index:-1;width:260px;height:260px;border:1px solid rgba(255,255,255,.12);border-radius:50%;inset-inline-end:-75px;bottom:-160px;box-shadow:0 0 0 25px rgba(255,255,255,.035),0 0 0 52px rgba(255,255,255,.025)}
