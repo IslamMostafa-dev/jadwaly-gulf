@@ -1,7 +1,11 @@
 (function(){
 'use strict';
-const Core=window.JadwalyCore, QUESTIONS=window.JadwalyQuestions||[], TAHSILI=window.JadwalyTahsili||[];
-const CURRICULUM=window.JadwalyCurriculum||null, GULF=window.JadwalyGulfExams||{meta:{},subjects:{},questions:[]};
+const Core=window.JadwalyCore;
+let QUESTIONS=window.JadwalyQuestions||[], TAHSILI=window.JadwalyTahsili||[];
+let CURRICULUM=window.JadwalyCurriculum||null, GULF=window.JadwalyGulfExams||{meta:{},subjects:{},questions:[]};
+const loadedDataScripts=new Set();
+function loadDataScript(src){if(loadedDataScripts.has(src))return Promise.resolve();return new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=src;script.async=true;script.onload=()=>{loadedDataScripts.add(src);resolve();};script.onerror=()=>{script.remove();reject(new Error('تعذر تحميل بيانات التدريب. تحقق من الاتصال ثم أعد المحاولة.'));};document.head.appendChild(script);});}
+async function ensureViewData(target){if(target==='qudrat'){await loadDataScript('data/questions.js');await loadDataScript('data/tahsili.js');await loadDataScript('data/gulf-exams.js');QUESTIONS=window.JadwalyQuestions||[];TAHSILI=window.JadwalyTahsili||[];GULF=window.JadwalyGulfExams||{meta:{},subjects:{},questions:[]};}}
 const KEY='jadwaly-gulf-v1';
 // محاكاة الدفع وتوليد الأكواد المحلي للتطوير المحلي فقط. أي نطاق منشور يعمل بوضع إنتاج:
 // لا توليد أكواد داخل التطبيق العام، ولا تفعيل إلا بكود خادم/لوحة مالك أو دفع حقيقي لاحقًا.
@@ -195,6 +199,7 @@ function render(){
   document.querySelectorAll('.bottom-nav button').forEach(b=>{const on=b.dataset.view===view||(b.dataset.view==='more'&&['smart','print','exams','grades','calendar','notes','qudrat','curriculum','cards','premium','settings','guide','prayer','library'].includes(view));b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
   const app=$('#app');
   if(!state.countryId){app.innerHTML='';return;}
+  if(view==='qudrat'&&!window.JadwalyQuestions){app.innerHTML='<section class="card"><h1>جارٍ تحميل بنك الأسئلة…</h1><p class="muted" role="status">سيتم تحميل بيانات الاختبارات عند فتح هذا القسم فقط.</p></section>';ensureViewData(view).then(()=>render()).catch(err=>{app.innerHTML='<section class="card"><h1>تعذر فتح الاختبارات</h1><p class="muted" role="alert">'+esc(err.message)+'</p><button type="button" class="btn" id="retryExamData">إعادة المحاولة</button></section>';$('#retryExamData').onclick=()=>{loadedDataScripts.clear();render();};});return;}
   const ae=document.activeElement;
   const key=focusHeading?null:focusKey(ae);
   const focusText=!focusHeading&&!key&&app.contains(ae)?ae.textContent.trim():'';
