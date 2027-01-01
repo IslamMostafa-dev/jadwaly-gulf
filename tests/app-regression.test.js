@@ -8,6 +8,7 @@ const app=read('js/app.js');
 const css=read('css/premium.css');
 const html=read('index.html');
 const core=read('js/core.js');
+const quarter=read('js/quarter.js');
 assert.ok(app.includes("const examTab=(state.countryId==='sa'&&state.examTab==='gulf')?'qudrat':state.examTab;"),'Saudi exam tab must not reference itself in its initializer');
 assert.ok(!app.includes("const examTab=state.countryId==='sa'&&examTab==='gulf'"),'Temporal-dead-zone examTab regression');
 assert.ok(css.includes('.bottom-nav{inset-inline:9px;width:auto;max-width:820px;margin-inline:auto;left:auto;right:auto;transform:none}'),'Mobile nav must use logical insets and no centering transform');
@@ -23,3 +24,6 @@ assert.ok(app.includes("state.countryId!=='sa'")&&app.includes('JadwalyGulfCurri
 assert.ok(read('data/gulf-curriculum.js').includes("https://www.edu.gov.qa/ar/Content/QatariSecondaryCertificate"),'Qatar official curriculum source must be present');
 assert.ok(read('index.html').includes('data/gulf-curriculum.js'),'Country curriculum data must load before the app');
 assert.ok(css.includes('.curriculum-source-list')&&css.includes('.compact-curriculum-hero'),'Compact curriculum resource layout must be styled');
+
+assert.ok(quarter.includes('function qiblaBearing')&&quarter.includes('function hijriDateInfo'),'Prayer page must provide Qibla bearing and Hijri date');
+assert.ok(quarter.includes('ramadan-note'),'Prayer page must include a contextual Ramadan state');
