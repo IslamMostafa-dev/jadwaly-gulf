@@ -155,7 +155,8 @@ function updateOnlineStatus(){const el=$('#offlineAlert'); if(el)el.hidden=navig
 function isPremium(){return Core.premiumStatus(state).active;}
 function toast(msg){const t=$('#toast');clearTimeout(t._h);t.hidden=false;t.textContent='';requestAnimationFrame(()=>{t.textContent=msg;});t._h=setTimeout(()=>t.hidden=true,Math.max(3500,Math.min(8000,msg.length*70)));}
 function scrollTop(){window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'instant'});}
-function fmtDate(ts){return new Intl.DateTimeFormat('ar',{dateStyle:'medium'}).format(new Date(ts));}
+function fmtDate(ts){return new Intl.DateTimeFormat('ar',{dateStyle:'long'}).format(new Date(ts));}
+function daysLabel(value){const n=Math.max(0,Math.floor(Number(value)||0));if(n===0)return 'اليوم';if(n===1)return 'يوم واحد';if(n===2)return 'يومان';if(n>=3&&n<=10)return n+' أيام';return n+' يومًا';}
 
 function init(){
   applyAppearance(); updateOnlineStatus();
@@ -185,7 +186,7 @@ function updateHeader(){
   $('#premiumBadge').hidden=!isPremium();
   const alert=$('#expiryAlert');
   if(isPremium()&&Core.shouldWarnExpiry(state.premiumUntil)){
-    alert.hidden=false;alert.textContent=`تنبيه: ينتهي اشتراكك البريميوم خلال ${Core.daysLeft(state.premiumUntil)} يوم (${fmtDate(state.premiumUntil)}).`;
+    alert.hidden=false;alert.textContent=`تنبيه: ينتهي اشتراكك البريميوم خلال ${daysLabel(Core.daysLeft(state.premiumUntil))} (${fmtDate(state.premiumUntil)}).`;
   }else alert.hidden=true;
 }
 function focusKey(el){
@@ -678,7 +679,7 @@ function renderPremium(app){
 
 /* الإعدادات والمزامنة والإدارة المحلية */
 function renderSettings(app){
-  app.innerHTML=`<section class="page-head"><div><p class="eyebrow">عام ومتقدم</p><h1>⚙️ الإعدادات</h1><p class="muted">الدولة والصلاة والإشعارات وزغلول والمظهر والتثبيت، ثم الحساب والمزامنة والنسخ الاحتياطي.</p></div><button class="btn secondary" data-go="guide">دليل الأقسام</button></section><div class="grid">
+  app.innerHTML=`<section class="page-head"><div><p class="eyebrow">عام ومتقدم</p><h1>⚙️ الإعدادات</h1><p class="muted">الدولة والصلاة والإشعارات وزغلول والمظهر والتثبيت والنسخ الاحتياطي المحلي.</p></div><button class="btn secondary" data-go="guide">دليل الأقسام</button></section><div class="grid">
   <section class="card"><h2>🌍 الدولة والملف</h2><label class="field">اسمك في الترحيب (اختياري)<input class="input" id="profileName" maxlength="60" autocomplete="name" value="${esc(state.profileName||'')}" placeholder="مثال: نوفا"></label>
     <label class="field">دولتك<select class="input" id="countrySelect">${Core.COUNTRIES.map(c=>`<option value="${c.id}" ${c.id===state.countryId?'selected':''}>${c.flag} ${c.name} — ${Core.priceLabel(c.id,'monthly')} شهريًا</option>`).join('')}</select></label>
     <label class="field">المدينة لمواقيت الصلاة<select class="input" id="settingsCitySelect">${country().cities.map(ct=>`<option value="${ct.id}" ${ct.id===city().id?'selected':''}>${ct.name}</option>`).join('')}</select></label><p class="muted">يتغير مظهر الدولة وسعر البريميوم والمدينة ومواقيت الصلاة فورًا، وتُحفظ مدينة كل دولة على حدة. لكل دولة تدريب بداية خاص بها، والقدرات والتحصيلي ومنهج الثانوية سعودية البداية.</p></section>
@@ -731,7 +732,7 @@ function renderSettings(app){
     <p class="muted small">إصدار البيانات المحلي v${state.schemaVersion} • ${state.tasks.length} مهمة • ${state.lessons.length} درس • ${state.cards.length} بطاقة.</p></section>
 
   <section class="card"><h2>🔄 المزامنة المحلية</h2>
-    <p class="muted">صدّر بياناتك ملفًا أو كودًا وانقلها لجهاز آخر، أو فعّل الحساب والمزامنة السحابية من البطاقة التالية عند ضبط خادم.</p>
+    <p class="muted">صدّر بياناتك ملفًا أو كودًا وانقلها يدويًا إلى جهاز آخر. المزامنة السحابية غير متاحة في النسخة المنشورة.</p>
     <div class="row"><button class="btn" id="exportBtn">تصدير ملف</button><label class="btn secondary">استيراد ملف<input type="file" id="importFile" class="sr-only" accept="application/json,.json" aria-label="اختيار ملف استيراد JSON"></label></div>
     <label class="field">كود المزامنة<textarea class="input code" id="syncCode" rows="4" dir="ltr" autocomplete="off" spellcheck="false" placeholder="الصق كودًا هنا للاستيراد"></textarea></label>
     <div class="row"><button class="btn secondary" id="copySync">نسخ كودي</button><button class="btn secondary" id="importSync">استيراد الكود</button></div></section>
