@@ -173,3 +173,17 @@ body{line-height:1.55}
   .calendar-head{gap:4px}
 }
 @media(prefers-reduced-motion:reduce){.more-card:hover,.stat-card:hover{transform:none}}
+
+
+/* Country curriculum references */
+.curriculum-summary{margin-top:11px}
+.curriculum-summary p{max-width:900px}
+.curriculum-source-list{display:grid;gap:8px}
+.curriculum-source{display:flex;align-items:center;gap:10px;padding:11px 12px;border:1px solid var(--line);border-radius:13px;background:var(--bg);color:var(--ink);text-decoration:none;min-width:0}
+.curriculum-source:hover{border-color:var(--brand-text);background:color-mix(in srgb,var(--brand) 5%,var(--card))}
+.curriculum-source-index{display:grid;place-items:center;flex:0 0 30px;height:30px;border-radius:9px;background:color-mix(in srgb,var(--brand) 12%,var(--card));color:var(--brand-text);font-weight:900}
+.curriculum-source strong,.curriculum-source small{display:block}
+.curriculum-source strong{font-size:.9rem}
+.curriculum-source small{color:var(--muted);font-size:.75rem;margin-top:2px}
+.curriculum-source>span:last-child{font-size:1.1rem;color:var(--brand-text)}
+.compact-curriculum-hero{min-height:145px}
