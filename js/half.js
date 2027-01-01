@@ -15,7 +15,7 @@ try{const raw=localStorage.getItem(NOTE_DRAFT_KEY);if(raw){const d=JSON.parse(ra
 function saveNoteDraft(d){noteDraft=d&&(d.title||d.subject||d.content)?d:null;
   try{if(noteDraft)localStorage.setItem(NOTE_DRAFT_KEY,JSON.stringify(noteDraft));else localStorage.removeItem(NOTE_DRAFT_KEY);}catch(e){}}
 function fmtTime(time){const mins=Core.timeToMinutes(time);if(mins==null)return time||'—';let h=Math.floor(mins/60),m=mins%60;const s=h<12?'ص':'م';h=h%12||12;return `${h}:${String(m).padStart(2,'0')} ${s}`;}
-function fmtDay(date){return `${DAY_NAMES[Core.weekdayOfKey(date)]} ${date}`;}
+function fmtDay(date){const parsed=Core.parseDateKey(date);return new Intl.DateTimeFormat('ar',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(parsed);}
 function subjects(){return [...new Set([...state.subjectPlan.map(s=>s.name),...state.lessons.map(l=>l.subject),...state.exams.map(e=>e.subject),...state.grades.map(g=>g.subject),...state.notes.map(n=>n.subject),...state.cards.map(c=>c.subject)].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar'));}
 function subjectOptions(selected){return subjects().map(s=>`<option value="${esc(s)}" ${s===selected?'selected':''}>${esc(s)}</option>`).join('');}
 function pageHead(eyebrow,title,desc,pill){return `<section class="page-head"><div><p class="eyebrow">${eyebrow}</p><h1>${title}</h1><p class="muted">${desc}</p></div>${pill?`<span class="pill">${pill}</span>`:''}</section>`;}
@@ -266,7 +266,7 @@ function renderCalendar(app){
   const monthName=new Intl.DateTimeFormat('ar',{month:'long',year:'numeric'}).format(new Date(year,month,1));
   const selected=Core.calendarEventsForDate(state,calendarSelected);
   app.innerHTML=pageHead('شهرك في نظرة واحدة','📅 التقويم الشهري',
-    'تنقّل بين الشهور وشاهد الدروس المتكررة وجلسات المذاكرة والامتحانات والمهام، واضغط أي يوم لتفاصيله.',monthName)+`
+    'تنقّل بين الشهور وشاهد الدروس المتكررة وجلسات المذاكرة والامتحانات والمهام، واضغط أي يوم لتفاصيله.')+`
   <section class="card"><div class="row spread calendar-head">
     <button type="button" class="btn secondary" id="calPrev" aria-label="الشهر السابق">‹ السابق</button>
     <h2>${monthName}</h2>

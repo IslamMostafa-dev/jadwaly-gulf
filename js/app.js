@@ -1,7 +1,11 @@
 (function(){
 'use strict';
-const Core=window.JadwalyCore, QUESTIONS=window.JadwalyQuestions||[], TAHSILI=window.JadwalyTahsili||[];
-const CURRICULUM=window.JadwalyCurriculum||null, GULF=window.JadwalyGulfExams||{meta:{},subjects:{},questions:[]};
+const Core=window.JadwalyCore;
+let QUESTIONS=window.JadwalyQuestions||[], TAHSILI=window.JadwalyTahsili||[];
+let CURRICULUM=window.JadwalyCurriculum||null, GULF=window.JadwalyGulfExams||{meta:{},subjects:{},questions:[]};
+const loadedDataScripts=new Set();
+function loadDataScript(src){if(loadedDataScripts.has(src))return Promise.resolve();return new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=src;script.async=true;script.onload=()=>{loadedDataScripts.add(src);resolve();};script.onerror=()=>{script.remove();reject(new Error('تعذر تحميل بيانات التدريب. تحقق من الاتصال ثم أعد المحاولة.'));};document.head.appendChild(script);});}
+async function ensureViewData(target){if(target==='qudrat'){await loadDataScript('data/questions.js');await loadDataScript('data/tahsili.js');await loadDataScript('data/gulf-exams.js');QUESTIONS=window.JadwalyQuestions||[];TAHSILI=window.JadwalyTahsili||[];GULF=window.JadwalyGulfExams||{meta:{},subjects:{},questions:[]};}}
 const KEY='jadwaly-gulf-v1';
 // محاكاة الدفع وتوليد الأكواد المحلي للتطوير المحلي فقط. أي نطاق منشور يعمل بوضع إنتاج:
 // لا توليد أكواد داخل التطبيق العام، ولا تفعيل إلا بكود خادم/لوحة مالك أو دفع حقيقي لاحقًا.
@@ -21,18 +25,11 @@ let focusHeading=false;
 function defaults(){return {
   schemaVersion:4, profileName:'', countryId:null, cityByCountry:{}, theme:'light', preferences:Core.normalizePreferences({}), trialUsed:false,trialStartedAt:0,trialUntil:0,notificationLog:[], track:'scientific', examTab:'qudrat',
   curriculumGrade:'g10', curriculumTrack:'general', apiBase:'', account:null, apiToken:'', syncUpdatedAt:0,
-  tasks:[
-    {id:uid(),title:'مراجعة درس اليوم',subject:'قدرات',dueDate:today(),dueTime:'16:00',priority:'high',estimate:25,done:false,completedAt:null,createdAt:Date.now(),notes:''},
-    {id:uid(),title:'حل 10 أسئلة تدريبية',subject:'قدرات',dueDate:today(),dueTime:'17:00',priority:'normal',estimate:25,done:false,completedAt:null,createdAt:Date.now(),notes:''}
-  ],
-  lessons:[{id:uid(),subject:'القدرات — لفظي',teacher:'',location:'',days:[new Date().getDay()],start:'16:00',end:'17:00',color:'#0b6e5d',notes:''}],
-  subjectPlan:[{id:uid(),name:'قدرات',level:3,weeklySessions:3,sessionMinutes:25,goal:'رفع الدقة والسرعة',days:[],color:'#0b6e5d'}],
+  tasks:[],
+  lessons:[],
+  subjectPlan:[],
   focusHistory:[], focusMinutesTotal:0, focusSettings:{focusMinutes:25,breakMinutes:5,longBreakMinutes:15,cyclesBeforeLong:4,autoStartBreak:false},
-  cards:[
-    {id:uid(),front:'ما علاقة «طبيب : مستشفى»؟',back:'مكان عمل الشخص',subject:'قدرات لفظي',dueDate:today()},
-    {id:uid(),front:'مساحة المثلث؟',back:'نصف القاعدة × الارتفاع',subject:'رياضيات',dueDate:today()},
-    {id:uid(),front:'أفضل مراجعة قبل الاختبار؟',back:'مراجعة الأخطاء والمحاكاة بتوقيت حقيقي',subject:'عام',dueDate:today()}
-  ],
+  cards:[],
   cardIndex:0, cardFlipped:false, exams:[], grades:[], notes:[], smartSessions:[],
   smartSettings:{startDate:today(),durationDays:14,dayStart:'08:00',dayEnd:'22:00',sessionMinutes:25,breakMinutes:5,seed:1},
   printSettings:{period:'week',template:'color',date:today(),title:'جدول المذاكرة',phrase:'خطوة صغيرة كل يوم تصنع فرقًا كبيرًا.'},
@@ -158,7 +155,8 @@ function updateOnlineStatus(){const el=$('#offlineAlert'); if(el)el.hidden=navig
 function isPremium(){return Core.premiumStatus(state).active;}
 function toast(msg){const t=$('#toast');clearTimeout(t._h);t.hidden=false;t.textContent='';requestAnimationFrame(()=>{t.textContent=msg;});t._h=setTimeout(()=>t.hidden=true,Math.max(3500,Math.min(8000,msg.length*70)));}
 function scrollTop(){window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'instant'});}
-function fmtDate(ts){return new Intl.DateTimeFormat('ar',{dateStyle:'medium'}).format(new Date(ts));}
+function fmtDate(ts){return new Intl.DateTimeFormat('ar',{dateStyle:'long'}).format(new Date(ts));}
+function daysLabel(value){const n=Math.max(0,Math.floor(Number(value)||0));if(n===0)return 'اليوم';if(n===1)return 'يوم واحد';if(n===2)return 'يومان';if(n>=3&&n<=10)return n+' أيام';return n+' يومًا';}
 
 function init(){
   applyAppearance(); updateOnlineStatus();
@@ -188,7 +186,7 @@ function updateHeader(){
   $('#premiumBadge').hidden=!isPremium();
   const alert=$('#expiryAlert');
   if(isPremium()&&Core.shouldWarnExpiry(state.premiumUntil)){
-    alert.hidden=false;alert.textContent=`تنبيه: ينتهي اشتراكك البريميوم خلال ${Core.daysLeft(state.premiumUntil)} يوم (${fmtDate(state.premiumUntil)}).`;
+    alert.hidden=false;alert.textContent=`تنبيه: ينتهي اشتراكك البريميوم خلال ${daysLabel(Core.daysLeft(state.premiumUntil))} (${fmtDate(state.premiumUntil)}).`;
   }else alert.hidden=true;
 }
 function focusKey(el){
@@ -202,6 +200,7 @@ function render(){
   document.querySelectorAll('.bottom-nav button').forEach(b=>{const on=b.dataset.view===view||(b.dataset.view==='more'&&['smart','print','exams','grades','calendar','notes','qudrat','curriculum','cards','premium','settings','guide','prayer','library'].includes(view));b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
   const app=$('#app');
   if(!state.countryId){app.innerHTML='';return;}
+  if(view==='qudrat'&&!window.JadwalyQuestions){app.innerHTML='<section class="card"><h1>جارٍ تحميل بنك الأسئلة…</h1><p class="muted" role="status">سيتم تحميل بيانات الاختبارات عند فتح هذا القسم فقط.</p></section>';ensureViewData(view).then(()=>render()).catch(err=>{app.innerHTML='<section class="card"><h1>تعذر فتح الاختبارات</h1><p class="muted" role="alert">'+esc(err.message)+'</p><button type="button" class="btn" id="retryExamData">إعادة المحاولة</button></section>';$('#retryExamData').onclick=()=>{loadedDataScripts.clear();render();};});return;}
   const ae=document.activeElement;
   const key=focusHeading?null:focusKey(ae);
   const focusText=!focusHeading&&!key&&app.contains(ae)?ae.textContent.trim():'';
@@ -359,7 +358,7 @@ function renderQudrat(app){
   if(simulation)return renderSimulation(app);
   if(training)return renderTraining(app);
   const counts=Core.simulationCounts(state.track);
-  const examTab=state.countryId==='sa'&&examTab==='gulf'?'qudrat':state.examTab;
+  const examTab=(state.countryId==='sa'&&state.examTab==='gulf')?'qudrat':state.examTab;
   app.innerHTML=`
   <section class="hero country-hero"><div class="hero-motif" aria-hidden="true">${country().theme.motif}</div><h1>🎯 الاختبارات — ${country().name}</h1><p>بنك بداية أصلي على نمط قياس: ${QUESTIONS.length} سؤالًا (${QUESTIONS.filter(q=>q.type==='verbal').length} لفظي و${QUESTIONS.filter(q=>q.type==='quant').length} كمي). المحتوى قابل للتوسع، وليس بنكًا نهائيًا بعد.</p></section>
   <div class="tabs" role="group" aria-label="نوع التدريب">
@@ -662,62 +661,25 @@ function completeFocus(){
 /* البطاقات المتباعدة في js/half.js */
 /* البريميوم والأكواد والدفع التجريبي */
 function renderPremium(app){
-  const c=country(),status=Core.premiumStatus(state);
-  app.innerHTML=`
-  <section class="hero"><h1>★ جدولي Plus بريميوم</h1><p>الأسعار لدولة ${c.name} ${c.flag} بعملتها المحلية. ${status.active?`${status.trialActive?'تجربتك المجانية':'اشتراكك'} مفعّل حتى ${fmtDate(status.until)}.`:'المجاني لا يفقد المنظم؛ البريميوم يضيف مزايا جديدة.'}</p></section>
-  <div class="grid">
-    ${Object.values(Core.PLANS).map(p=>`<section class="card"><h2>${p.name}</h2><div class="price">${Core.priceLabel(c.id,p.id)}</div><p class="muted">${p.days} يومًا • يعادل ${(c.prices[p.id]/(p.days/30)).toFixed(c.prices[p.id]<10?2:0)} ${c.currency} شهريًا تقريبًا</p>
-      ${DEMO_MODE?`<button class="btn gold" data-demo-pay="${p.id}">محاكاة دفع تجريبية — تفعيل فوري</button>`:'<button class="btn gold" disabled>الدفع الإلكتروني غير مفعّل بعد</button><p class="muted small">فعّل بكود اشتراك من صفحة الاسترداد أسفل الصفحة.</p>'}</section>`).join('')}
-  </div>
-  <section class="card" style="margin-top:14px"><h2>المجاني مقابل البريميوم</h2>
-    <div class="table-wrap" tabindex="0" role="region" aria-label="جدول مقارنة المجاني والبريميوم"><table class="table"><thead><tr><th scope="col">الميزة</th><th scope="col">مجاني</th><th scope="col">بريميوم</th></tr></thead><tbody>
-    ${[['المنظم والدروس والمهام والخطة والتقويم','كامل','كامل'],['مؤقّت التركيز والبطاقات والصلاة والمكتبة','✓','✓'],['تدريب القدرات والتحصيلي وبقية الدول','10 يوميًا مجملًا','غير محدود'],['محاكاة القدرات','واحدة','غير محدودة'],['شرح كل إجابة ومساعد شرح','—','✓'],['غلطاتي وتحويلها لبطاقات','—','✓'],['تقدم كل مهارة ومادة','—','✓'],['ثيمات إضافية وشارة ذهبية','—','✓'],['سعر حسب الدولة وعملتها','—',Core.priceLabel(c.id,'monthly')+' شهريًا']] 
-      .map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}
-    </tbody></table></div>
-    <p class="alert" style="margin:14px 0 0">${DEMO_MODE?'وضع تطوير محلي: زر الدفع محاكاة تجريبية داخل الجهاز فقط؛ لا يخصم مالًا ولا يتصل ببوابة دفع.':'وضع إنتاج: لا توجد محاكاة دفع أو توليد أكواد داخل التطبيق. التفعيل بكود صادر من لوحة المالك/الخادم، والدفع الحقيقي يُربط ببوابة المالك وWebhook موقّع.'}</p>
-    <div id="demoResult"></div></section>
-
-  <div class="grid">
-    <section class="card"><h2>استرداد كود اشتراك</h2>
-      <form id="redeemForm"><label class="field">الكود<input class="input code" name="code" required placeholder="JG-SAM-XXXX-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" dir="ltr"></label>
-      <button class="btn">تفعيل الكود</button></form><p class="muted small">الكود مرتبط بالدولة والمدة وعدد مرات الاستخدام.</p></section>
-    <section class="card"><h2>حالة اشتراكك</h2>
-      ${status.active?`<p>★ ${status.trialActive?'تجربة بريميوم':'بريميوم'} مفعّل حتى <strong>${fmtDate(status.until)}</strong> (${status.daysLeft} يوم متبقٍ).</p>`:'<p class="muted">أنت على الخطة المجانية الكاملة للمنظّم.</p>'}
-      ${!status.active&&!status.trialUsed?'<button class="btn gold" id="startTrial">بدء تجربة بريميوم 3 أيام</button><p class="muted small">تجربة مرة واحدة على هذه البيانات، من غير دفع أو بطاقة. لا تُنشئ اشتراكًا مدفوعًا ولا تتجدد تلقائيًا.</p>':''}
-      ${status.trialUsed&&!status.active?'<p class="muted small">استُخدمت التجربة المجانية من قبل؛ فعّل بكود اشتراك للاستمرار.</p>':''}
-      ${state.orders.length?'<h3>عمليات تجريبية</h3>'+state.orders.slice(-5).reverse().map(o=>`<div class="task"><div>${Core.PLANS[o.planId].name} — ${esc(o.price)}<div class="code">${esc(o.code)}</div><small class="muted">${fmtDate(o.at)} • تجريبي</small></div></div>`).join(''):''}
-    </section>
-  </div>`;
-  const trialBtn=$('#startTrial');if(trialBtn)trialBtn.onclick=()=>{
+  const status=Core.premiumStatus(state);
+  app.innerHTML=`<section class="hero"><h1>★ جدولي Plus بريميوم</h1><p>تجربة مجانية لمدة 3 أيام متاحة مرة واحدة، من دون دفع أو بطاقة. الاشتراكات المدفوعة غير متاحة حاليًا في النسخة المنشورة.</p></section>
+  <section class="card"><h2>حالة اشتراكك</h2>
+    ${status.active?`<p>البريميوم مفعّل حتى <strong>${fmtDate(status.until)}</strong>.</p>`:'<p class="muted">أنت على الخطة المجانية. جميع بياناتك المحلية وميزات التنظيم الأساسية تبقى متاحة.</p>'}
+    ${!status.active&&!status.trialUsed?'<button class="btn gold" id="startTrial">بدء تجربة بريميوم 3 أيام</button><p class="muted small">تجربة محلية لمرة واحدة، لا تتطلب بطاقة ولا تتجدد تلقائيًا.</p>':''}
+    ${status.trialUsed&&!status.active?'<p class="muted small">استُخدمت التجربة المجانية على هذا الجهاز.</p>':''}
+  </section>
+  <section class="card"><h2>الاشتراكات والدفع</h2><p class="alert" role="status">الشراء الإلكتروني، أسعار الخطط، واسترداد الأكواد مخفية مؤقتًا حتى نشر خادم آمن وربط بوابة دفع فعلية. لن يُطلب منك إدخال كود أو عنوان خادم غير متاح.</p></section>`;
+  const trialBtn=$('#startTrial');
+  if(trialBtn)trialBtn.onclick=()=>{
     const res=Core.startPremiumTrial(state);if(!res.ok)return toast(res.error);
     Object.assign(state,{trialUsed:true,trialStartedAt:res.trialStartedAt,trialUntil:res.trialUntil,premiumUntil:res.premiumUntil});
-    save();render();toast('بدأت تجربة بريميوم 3 أيام.');};
-  app.querySelectorAll('[data-demo-pay]').forEach(b=>b.onclick=()=>{
-    const planId=b.dataset.demoPay; const code=Core.makeCode(state.countryId,planId);
-    state.codes.push({code,countryId:state.countryId,planId,usesLeft:1,createdAt:Date.now(),source:'demo-payment'});
-    const res=Core.redeemCode(state.codes,code,state.countryId);
-    if(res.ok){state.premiumUntil=Math.max(Date.now(),state.premiumUntil)+Core.PLANS[planId].days*86400000;
-      state.orders.push({id:uid(),planId,price:Core.priceLabel(state.countryId,planId),code,at:Date.now(),demo:true});save();render();
-      toast('تم التفعيل التجريبي فورًا وتوليد كود الاشتراك.');
-    }
-  });
-  $('#redeemForm').onsubmit=async e=>{e.preventDefault();const code=String(new FormData(e.target).get('code')||'').trim();
-    if(!code)return toast('اكتب كود الاشتراك أولًا.');
-    if(state.apiBase){
-      try{const r=await apiCall('/api/codes/redeem',{method:'POST',body:JSON.stringify({code,countryId:state.countryId})});
-        state.premiumUntil=r.premiumUntil||Math.max(Date.now(),state.premiumUntil)+r.days*86400000;save();render();toast('تم تفعيل البريميوم من الخادم.');return;
-      }catch(err){return toast(err.message);}
-    }
-    if(!DEMO_MODE)return toast('استرداد الأكواد يحتاج ضبط عنوان خادم جدولي في الإعدادات؛ أكواد الإنتاج تصدر من لوحة المالك.');
-    const res=Core.redeemCode(state.codes,code,state.countryId);
-    if(!res.ok)return toast(res.error);
-    state.premiumUntil=Math.max(Date.now(),state.premiumUntil)+res.plan.days*86400000;save();render();toast('تم تفعيل البريميوم بنجاح.');
+    save();render();toast('بدأت تجربة بريميوم 3 أيام.');
   };
 }
 
 /* الإعدادات والمزامنة والإدارة المحلية */
 function renderSettings(app){
-  app.innerHTML=`<section class="page-head"><div><p class="eyebrow">عام ومتقدم</p><h1>⚙️ الإعدادات</h1><p class="muted">الدولة والصلاة والإشعارات وزغلول والمظهر والتثبيت، ثم الحساب والمزامنة والنسخ الاحتياطي.</p></div><button class="btn secondary" data-go="guide">دليل الأقسام</button></section><div class="grid">
+  app.innerHTML=`<section class="page-head"><div><p class="eyebrow">عام ومتقدم</p><h1>⚙️ الإعدادات</h1><p class="muted">الدولة والصلاة والإشعارات وزغلول والمظهر والتثبيت والنسخ الاحتياطي المحلي.</p></div><button class="btn secondary" data-go="guide">دليل الأقسام</button></section><div class="grid">
   <section class="card"><h2>🌍 الدولة والملف</h2><label class="field">اسمك في الترحيب (اختياري)<input class="input" id="profileName" maxlength="60" autocomplete="name" value="${esc(state.profileName||'')}" placeholder="مثال: نوفا"></label>
     <label class="field">دولتك<select class="input" id="countrySelect">${Core.COUNTRIES.map(c=>`<option value="${c.id}" ${c.id===state.countryId?'selected':''}>${c.flag} ${c.name} — ${Core.priceLabel(c.id,'monthly')} شهريًا</option>`).join('')}</select></label>
     <label class="field">المدينة لمواقيت الصلاة<select class="input" id="settingsCitySelect">${country().cities.map(ct=>`<option value="${ct.id}" ${ct.id===city().id?'selected':''}>${ct.name}</option>`).join('')}</select></label><p class="muted">يتغير مظهر الدولة وسعر البريميوم والمدينة ومواقيت الصلاة فورًا، وتُحفظ مدينة كل دولة على حدة. لكل دولة تدريب بداية خاص بها، والقدرات والتحصيلي ومنهج الثانوية سعودية البداية.</p></section>
@@ -770,12 +732,13 @@ function renderSettings(app){
     <p class="muted small">إصدار البيانات المحلي v${state.schemaVersion} • ${state.tasks.length} مهمة • ${state.lessons.length} درس • ${state.cards.length} بطاقة.</p></section>
 
   <section class="card"><h2>🔄 المزامنة المحلية</h2>
-    <p class="muted">صدّر بياناتك ملفًا أو كودًا وانقلها لجهاز آخر، أو فعّل الحساب والمزامنة السحابية من البطاقة التالية عند ضبط خادم.</p>
+    <p class="muted">صدّر بياناتك ملفًا أو كودًا وانقلها يدويًا إلى جهاز آخر. المزامنة السحابية غير متاحة في النسخة المنشورة.</p>
     <div class="row"><button class="btn" id="exportBtn">تصدير ملف</button><label class="btn secondary">استيراد ملف<input type="file" id="importFile" class="sr-only" accept="application/json,.json" aria-label="اختيار ملف استيراد JSON"></label></div>
     <label class="field">كود المزامنة<textarea class="input code" id="syncCode" rows="4" dir="ltr" autocomplete="off" spellcheck="false" placeholder="الصق كودًا هنا للاستيراد"></textarea></label>
     <div class="row"><button class="btn secondary" id="copySync">نسخ كودي</button><button class="btn secondary" id="importSync">استيراد الكود</button></div></section>
 
-  <section class="card"><h2>👤 الحساب والمزامنة السحابية (اختياري)</h2>
+  <section class="card"><h2>☁️ الحساب والمزامنة السحابية</h2><p class="alert">تسجيل الدخول والمزامنة عبر الخادم غير متاحين في النسخة المنشورة حاليًا. بياناتك محفوظة محليًا؛ استخدم تصدير/استيراد النسخة الاحتياطية لنقلها بين الأجهزة.</p></section>
+  <section class="card" hidden><h2>👤 الحساب والمزامنة السحابية (غير متاحة حاليًا)</h2>
     <p class="muted small">من غير عنوان خادم يبقى التطبيق محليًا بالكامل. عند ضبط خادم جدولي يمكنك إنشاء حساب ومزامنة بياناتك وتفعيل أكواد الخادم.</p>
     <label class="field">عنوان الخادم API<input class="input code" id="apiBase" type="url" inputmode="url" autocomplete="off" spellcheck="false" dir="ltr" placeholder="https://api.example.com" value="${esc(state.apiBase||'')}"></label>
     <button class="btn secondary" id="saveApiBase">حفظ عنوان الخادم</button>

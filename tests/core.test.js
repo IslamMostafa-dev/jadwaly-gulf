@@ -125,7 +125,7 @@ assert.ok(appSource.includes('const DEMO_MODE=IS_LOCAL_DEV'));
 assert.ok(appSource.includes('وضع إنتاج: لا توليد أكواد ولا محاكاة دفع'));
 assert.ok(appSource.includes('/api/auth/password-reset/request'));
 const swSource=fs.readFileSync(path.join(__dirname,'../sw.js'),'utf8');
-assert.ok(swSource.includes("jadwaly-gulf-v13")&&swSource.includes("(api|admin)")&&swSource.includes("mode==='navigate'"));
+assert.ok(swSource.includes("jadwaly-gulf-v14")&&swSource.includes("(api|admin)")&&swSource.includes("mode==='navigate'"));
 assert.ok(appSource.includes('/api/me/export')&&appSource.includes('/api/me/delete'));
 assert.ok(appSource.includes('/api/me/sessions/revoke'));
 assert.ok(appSource.includes('/api/auth/email-verification/request'));
@@ -347,7 +347,7 @@ assert.ok(manifest.shortcuts.some(x=>x.url.includes('#library')));
 // 1.0: أيقونات وروابط نسبية وقوالب طباعة وحصص محاكاة
 assert.ok(manifest.icons.some(x=>x.src==='icons/icon.svg'&&x.type==='image/svg+xml'));
 assert.equal(manifest.scope,'./');assert.equal(manifest.start_url,'./index.html');
-assert.ok(indexSource.includes('href="icons/icon.svg"'));
+assert.ok(indexSource.includes('href="favicon.svg"'));
 assert.ok(!swSource.includes('icon-192.png')&&!swSource.includes('icon-512.png')&&!swSource.includes('apple-touch-icon.png'),'لا مراجع لأيقونات غير موجودة');
 for(const tpl of ['classic','color','minimal','ocean','desert','palm','royal','mono','soft','bold'])
   assert.equal(Core.normalizePrintSettings({template:tpl}).template,tpl,tpl);

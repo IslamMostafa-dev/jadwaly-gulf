@@ -1,15 +1,11 @@
-name: Jadwaly Gulf Preview
+name: Jadwaly Gulf — safe PWA deployment
 
 on:
   push:
     branches: ["main"]
+  pull_request:
+    branches: ["main"]
   workflow_dispatch:
-    inputs:
-      publish_to_pages:
-        description: "Attempt GitHub Pages deployment for this preview"
-        required: true
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -17,67 +13,60 @@ permissions:
   id-token: write
 
 concurrency:
-  group: gulf-preview
+  group: gulf-pages
   cancel-in-progress: true
 
 jobs:
-  build-preview:
-    name: Build safe mobile preview
+  verify-and-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: read
-      pages: write
-      id-token: write
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
-
-      - name: Verify app assets
-        run: node tests/assets.test.js
-
-      - name: Prepare safe static preview
+          node-version: "22.5"
+      - name: Install browser-test tooling (CI only)
         run: |
+          npm install --no-save playwright
+          npx playwright install chromium
+      - name: Syntax and unit checks
+        run: |
+          npm run check
+          npm test
+      - name: Browser route and responsive checks
+        run: node tests/browser.test.js
+      - name: Prepare public Pages artifact (allowlist only)
+        run: |
+          rm -rf dist
           mkdir -p dist
-          cp index.html manifest.webmanifest sw.js dist/
+          cp index.html manifest.webmanifest sw.js favicon.svg dist/
           cp -R css js data icons dist/
           test -f dist/index.html
-          test -f dist/manifest.webmanifest
-          test -f dist/sw.js
+          test -f dist/favicon.svg
           test ! -e dist/admin
           test ! -e dist/server
+          test ! -e dist/tests
+          test ! -e dist/README.md
+          test ! -e dist/LAUNCH.md
           find dist -type f | sort
-
-      - name: Upload downloadable preview
-        uses: actions/upload-artifact@v4
-        with:
-          name: jadwaly-gulf-mobile-preview
-          path: dist/
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Enable/configure GitHub Pages
-        if: github.event_name == 'workflow_dispatch' && inputs.publish_to_pages
-        uses: actions/configure-pages@v5
-        with:
-          enablement: true
-
-      - name: Upload GitHub Pages artifact
-        if: github.event_name == 'workflow_dispatch' && inputs.publish_to_pages
+      - name: Upload Pages artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
+          path: dist
+      - name: Upload preview artifact for pull requests
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: jadwaly-gulf-safe-preview
           path: dist/
+          retention-days: 7
 
-  deploy-pages:
-    name: Publish GitHub Pages preview
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_to_pages
-    needs: build-preview
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: verify-and-build
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -86,6 +75,10 @@ jobs:
       pages: write
       id-token: write
     steps:
-      - name: Deploy preview
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - name: Deploy allowlisted static PWA
         id: deployment
         uses: actions/deploy-pages@v4
