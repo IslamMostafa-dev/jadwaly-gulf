@@ -4,7 +4,7 @@ window.JadwalyQuarterFactory=function(deps){
 const {Core,$,esc,today,uid,save,render,toast,country,city,prayerData,fetchPrayer,isPremium,fmtDate,go,curriculum,gulf,tahsili,questions,installState,requestInstall,requestNotifications}=deps;
 const state=new Proxy({},{get:(_,k)=>deps.state[k],set:(_,k,v)=>{deps.state[k]=v;return true;}});
 let library={country:'selected',grade:'all',subject:'all',query:''};
-let gpsLocation=null,compassListener=null,compassActive=false;
+let gpsLocation=null,compassListener=null,compassActive=false,compassHeading=null;
 function bearingFromCoordinates(lat,lon){
   lat=Number(lat);lon=Number(lon);
   if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return null;
@@ -28,7 +28,7 @@ function stopCompass(){
     window.removeEventListener('deviceorientation',compassListener,true);
     window.removeEventListener('deviceorientationabsolute',compassListener,true);
   }
-  compassListener=null;compassActive=false;
+  compassListener=null;compassActive=false;compassHeading=null;
 }
 function startCompass(){
   if(!('DeviceOrientationEvent' in window)){
@@ -49,7 +49,7 @@ function startCompass(){
         heading=(360-e.alpha+screenAngle)%360;
       }
       if(heading==null)return;
-      gotHeading=true;compassActive=true;
+      gotHeading=true;compassActive=true;compassHeading=heading;
       const bearing=bearingFromCoordinates(gpsLocation?.lat??city().lat,gpsLocation?.lon??city().lon);
       const arrow=$('[data-qibla-arrow]'),status=$('#qiblaCompassStatus'),button=$('#prayerCompassToggle');
       if(arrow&&bearing!=null)arrow.style.transform='rotate('+(bearing-heading)+'deg)';
@@ -170,10 +170,10 @@ function renderPrayer(app){
     <section class="card qibla-card"><div class="qibla-info"><h2>🧭 اتجاه القبلة</h2>
       <p class="muted small">${gpsLocation?'من موقعك الحالي':'من '+esc(city().name)} إلى الكعبة</p>
       ${qibla==null?'<p class="muted">إحداثيات الموقع غير متاحة.</p>':`<strong class="qibla-degree">${Math.round(qibla)}°</strong><p class="muted small">من اتجاه الشمال مع عقارب الساعة</p>`}
-      <div class="row qibla-actions"><button type="button" class="btn secondary" id="prayerUseLocation">استخدام موقعي الحالي</button><button type="button" class="btn secondary" id="prayerCompassToggle">تفعيل البوصلة</button></div>
-      <p class="muted small" id="qiblaCompassStatus" aria-live="polite">الاتجاه الثابت يعتمد على المدينة المختارة. تحديد الموقع اختياري ولا يُحفظ على الخادم.</p>
+      <div class="row qibla-actions"><button type="button" class="btn secondary" id="prayerUseLocation">استخدام موقعي الحالي</button><button type="button" class="btn secondary" id="prayerCompassToggle">${compassActive?"إيقاف البوصلة":"تفعيل البوصلة"}</button></div>
+      <p class="muted small" id="qiblaCompassStatus" aria-live="polite">${compassActive?"البوصلة مفعّلة؛ السهم يوضح اتجاه القبلة بالنسبة لاتجاه الهاتف.":"الاتجاه الثابت يعتمد على المدينة المختارة. تحديد الموقع اختياري ولا يُحفظ على الخادم."}</p>
     </div>
-    ${qibla==null?'':`<div class="qibla-dial" role="img" aria-label="اتجاه القبلة ${Math.round(qibla)} درجة"><span class="qibla-north">ش</span><span class="qibla-arrow" data-qibla-arrow style="transform:rotate(${qibla}deg)">▲</span><span class="qibla-center">القبلة</span></div>`}
+    ${qibla==null?'':`<div class="qibla-dial" role="img" aria-label="اتجاه القبلة ${Math.round(qibla)} درجة"><span class="qibla-north">ش</span><span class="qibla-arrow" data-qibla-arrow style="transform:rotate(${qibla!=null&&compassActive&&compassHeading!=null?qibla-compassHeading:qibla}deg)">▲</span><span class="qibla-center">القبلة</span></div>`}
     </section>
     <section class="card"><h2>إعدادات الصلاة والتنبيه</h2>${prayerSettingsHtml('prayer')}</section>
   </div>
