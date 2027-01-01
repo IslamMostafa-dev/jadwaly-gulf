@@ -125,7 +125,7 @@ assert.ok(appSource.includes('const DEMO_MODE=IS_LOCAL_DEV'));
 assert.ok(appSource.includes('وضع إنتاج: لا توليد أكواد ولا محاكاة دفع'));
 assert.ok(appSource.includes('/api/auth/password-reset/request'));
 const swSource=fs.readFileSync(path.join(__dirname,'../sw.js'),'utf8');
-assert.ok(swSource.includes("jadwaly-gulf-v10")&&swSource.includes("(api|admin)")&&swSource.includes("mode==='navigate'"));
+assert.ok(swSource.includes("jadwaly-gulf-v11")&&swSource.includes("(api|admin)")&&swSource.includes("mode==='navigate'"));
 assert.ok(appSource.includes('/api/me/export')&&appSource.includes('/api/me/delete'));
 assert.ok(appSource.includes('/api/me/sessions/revoke'));
 assert.ok(appSource.includes('/api/auth/email-verification/request'));
@@ -144,7 +144,7 @@ assert.ok(appSource.includes('aria-current')&&appSource.includes('inert'));
 
 // ميزانية أداء موبايل ضعيف: أصول PWA الأساسية (من دون admin/server/tests)
 const zlib=require('node:zlib');
-const shellAssets=['index.html','css/styles.css','js/core.js','js/organizer.js','js/half.js','js/quarter.js','js/app.js','data/questions.js','data/tahsili.js','data/curriculum.js','data/gulf-exams.js','manifest.webmanifest','icons/icon.svg','icons/icon-192.png'];
+const shellAssets=['index.html','css/styles.css','js/core.js','js/organizer.js','js/half.js','js/quarter.js','js/app.js','data/questions.js','data/tahsili.js','data/curriculum.js','data/gulf-exams.js','manifest.webmanifest','icons/icon.svg'];
 let rawTotal=0,gzipTotal=0;
 for(const rel of shellAssets){
   const buf=fs.readFileSync(path.join(__dirname,'..',rel));
@@ -345,16 +345,10 @@ assert.ok(manifest.shortcuts.some(x=>x.url.includes('#prayer')));
 assert.ok(manifest.shortcuts.some(x=>x.url.includes('#library')));
 
 // 1.0: أيقونات وروابط نسبية وقوالب طباعة وحصص محاكاة
-for(const [rel,w,h] of [['icons/icon-192.png',192,192],['icons/icon-512.png',512,512],['icons/apple-touch-icon.png',180,180]]){
-  const buf=fs.readFileSync(path.join(__dirname,'..',rel));
-  assert.equal(buf.subarray(1,4).toString(),'PNG',rel);
-  assert.equal(buf.readUInt32BE(16),w,rel+' width');assert.equal(buf.readUInt32BE(20),h,rel+' height');
-}
-assert.ok(manifest.icons.some(x=>x.src==='icons/icon-192.png'&&x.sizes==='192x192'));
-assert.ok(manifest.icons.some(x=>x.src==='icons/icon-512.png'&&x.sizes==='512x512'));
+assert.ok(manifest.icons.some(x=>x.src==='icons/icon.svg'&&x.type==='image/svg+xml'));
 assert.equal(manifest.scope,'./');assert.equal(manifest.start_url,'./index.html');
-assert.ok(indexSource.includes('href="icons/apple-touch-icon.png"')&&indexSource.includes('href="icons/icon-192.png"'));
-assert.ok(!swSource.includes('icon-512.png')&&!swSource.includes('apple-touch-icon.png'),'لا تخزين مسبق للأيقونات الكبيرة');
+assert.ok(indexSource.includes('href="icons/icon.svg"'));
+assert.ok(!swSource.includes('icon-192.png')&&!swSource.includes('icon-512.png')&&!swSource.includes('apple-touch-icon.png'),'لا مراجع لأيقونات غير موجودة');
 for(const tpl of ['classic','color','minimal','ocean','desert','palm','royal','mono','soft','bold'])
   assert.equal(Core.normalizePrintSettings({template:tpl}).template,tpl,tpl);
 for(const track of ['scientific','theoretical']){
