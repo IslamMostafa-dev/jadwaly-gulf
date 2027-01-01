@@ -64,6 +64,9 @@ const server=http.createServer((req,res)=>{
         const links=await countryPage.locator('#app a.curriculum-source').count();
         if(!links)throw new Error('Official curriculum references missing for '+country);
       }
+      await countryPage.goto(base+'#prayer',{waitUntil:'domcontentloaded'});
+      await countryPage.locator('.qibla-card').waitFor();
+      if(!await countryPage.locator('.prayer-hijri-date').count())throw new Error('Hijri date missing for '+country);
       await countryContext.close();
     }
     if(errors.length)throw new Error('Browser console errors:\n'+errors.join('\n'));
