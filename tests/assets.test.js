@@ -10,7 +10,7 @@ const manifest=JSON.parse(read('manifest.webmanifest'));
 const sw=read('sw.js');
 
 const refs=[];
-for(const match of html.matchAll(/<(?:script|link)\b[^>]*?(?:src|href)=["']([^"']+)["'][^>]*>/gi)){
+for(const match of html.matchAll(/<(?:script|link)[^>]*?(?:src|href)=["']([^"']+)["'][^>]*>/gi)){
   const ref=match[1];
   if(/^(?:https?:|data:|#)/i.test(ref))continue;
   refs.push(ref.split(/[?#]/)[0]);
@@ -22,15 +22,19 @@ assert.ok(manifest.scope==='./','PWA scope must remain relative');
 assert.ok(Array.isArray(manifest.icons)&&manifest.icons.length>0,'PWA must declare an icon');
 for(const icon of manifest.icons)assert.ok(exists(icon.src),`Manifest icon is missing: ${icon.src}`);
 
-const assetsMatch=sw.match(/const ASSETS=\[([^\]]*)\]/);
-assert.ok(assetsMatch,'Service Worker ASSETS list must exist');
-const assets=[...assetsMatch[1].matchAll(/['"]([^'"]+)['"]/g)].map(m=>m[1]);
+const marker='const ASSETS=[';
+const start=sw.indexOf(marker);
+assert.ok(start>=0,'Service Worker ASSETS list must exist');
+const end=sw.indexOf('];',start);
+assert.ok(end>start,'Service Worker ASSETS list must close');
+const raw=sw.slice(start+marker.length,end);
+const assets=[...raw.matchAll(/['"]([^'"]+)['"]/g)].map(m=>m[1]);
 assert.ok(assets.length>=8,'Service Worker cache list looks unexpectedly small');
 for(const asset of assets){
-  const clean=asset.replace(/^\.\//,'');
+  const clean=asset.startsWith('./')?asset.slice(2):asset;
   assert.ok(exists(clean),`Service Worker asset is missing: ${asset}`);
 }
-assert.ok(!assets.some(x=>/(^|\/)admin\//.test(x)),'Admin files must not enter the app cache');
-assert.ok(!assets.some(x=>/(^|\/)server\//.test(x)),'Server files must not enter the app cache');
+assert.ok(!assets.some(x=>x.includes('admin/')),'Admin files must not enter the app cache');
+assert.ok(!assets.some(x=>x.includes('server/')),'Server files must not enter the app cache');
 
 console.log(`Asset integrity passed: ${refs.length} HTML references, ${assets.length} cached assets, ${manifest.icons.length} PWA icons.`);
