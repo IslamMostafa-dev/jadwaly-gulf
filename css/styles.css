@@ -385,3 +385,26 @@ textarea.input{resize:vertical;max-width:100%}
     grid-template-columns:repeat(6,minmax(0,1fr)) !important;
   }
 }
+
+/* App-owned confirmation dialog */
+.confirm-dialog{
+  width:min(460px,calc(100vw - 28px));
+  max-width:calc(100vw - 28px);
+  padding:0;
+  border:1px solid var(--line);
+  border-radius:20px;
+  background:var(--card);
+  color:var(--ink);
+  box-shadow:0 24px 70px rgba(0,0,0,.28);
+}
+.confirm-dialog::backdrop{background:rgba(7,18,15,.58);backdrop-filter:blur(3px)}
+.confirm-dialog__content{padding:22px}
+.confirm-dialog__content h2{margin:0 0 8px;font-size:1.2rem}
+.confirm-dialog__content p{margin:0;color:var(--muted);line-height:1.8}
+.confirm-dialog__actions{justify-content:flex-start;margin-top:20px}
+.confirm-dialog__actions button{min-width:112px}
+@media(max-width:420px){
+  .confirm-dialog__content{padding:18px}
+  .confirm-dialog__actions{display:grid;grid-template-columns:1fr 1fr}
+  .confirm-dialog__actions button{min-width:0;width:100%}
+}

@@ -13,6 +13,25 @@ const IS_LOCAL_DEV=['localhost','127.0.0.1','::1'].includes(location.hostname)||
 const DEMO_MODE=IS_LOCAL_DEV&&new URLSearchParams(location.search).get('demo')!=='0';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function confirmAction(message,{title='تأكيد العملية',confirmText='تأكيد',cancelText='إلغاء',danger=false}={}){
+  return new Promise(resolve=>{
+    const dialog=document.createElement('dialog');
+    dialog.className='confirm-dialog';
+    const content=document.createElement('div');content.className='confirm-dialog__content';
+    const heading=document.createElement('h2');heading.id='confirmDialogTitle';heading.textContent=title;
+    const description=document.createElement('p');description.id='confirmDialogDescription';description.textContent=message;
+    dialog.setAttribute('aria-labelledby',heading.id);
+    dialog.setAttribute('aria-describedby',description.id);
+    const form=document.createElement('form');form.method='dialog';
+    const actions=document.createElement('div');actions.className='row confirm-dialog__actions';
+    const cancel=document.createElement('button');cancel.type='submit';cancel.value='cancel';cancel.className='btn secondary';cancel.textContent=cancelText;
+    const accept=document.createElement('button');accept.type='submit';accept.value='confirm';accept.className=danger?'btn danger':'btn gold';accept.textContent=confirmText;
+    actions.append(cancel,accept);form.append(actions);content.append(heading,description,form);dialog.append(content);
+    dialog.addEventListener('close',()=>{const accepted=dialog.returnValue==='confirm';dialog.remove();resolve(accepted);},{once:true});
+    document.body.append(dialog);dialog.showModal();cancel.focus();
+  });
+}
 const today=()=>Core.localDateKey(new Date());
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 let state=load();
@@ -416,9 +435,9 @@ function renderQudrat(app){
     const skill=$('#skillSelect').value; const pool=Core.seededShuffle(availableQuestions(skill),Date.now());
     training={kind:'qudrat',pool:presentPool(pool,Date.now()),index:0,selected:null,checked:false,correct:0};render();
   };
-  $('#startSim').onclick=()=>{
+  $('#startSim').onclick=async()=>{
     if(!isPremium()&&state.simulationsUsed>=1)return toast('استخدمت المحاكاة المجانية. البريميوم يفتح محاكيات غير محدودة.');
-    if(!confirm(isPremium()?'بدء محاكاة كاملة: 120 سؤالًا في 5 أقسام، 25 دقيقة لكل قسم، ولا رجوع لقسم منتهٍ. هل تبدأ الآن؟':'بدء المحاكاة المجانية الوحيدة: 120 سؤالًا في 5 أقسام. ستُحتسب مستخدمة فور البدء حتى لو توقفت. هل تبدأ الآن؟'))return;
+    if(!await confirmAction(isPremium()?'بدء محاكاة كاملة: 120 سؤالًا في 5 أقسام، 25 دقيقة لكل قسم، ولا رجوع لقسم منتهٍ. هل تبدأ الآن؟':'بدء المحاكاة المجانية الوحيدة: 120 سؤالًا في 5 أقسام. ستُحتسب مستخدمة فور البدء حتى لو توقفت. هل تبدأ الآن؟',{title:'بدء المحاكاة',confirmText:'ابدأ المحاكاة'}))return;
     try{
       const simSeed=Date.now(),built0=Core.buildSimulation(QUESTIONS,state.track,simSeed),built={...built0,sections:built0.sections.map(sec=>presentPool(sec,simSeed))};
       simulation={...built,section:0,index:0,answers:{},finished:false,deadline:Date.now()+25*60000};
@@ -531,7 +550,7 @@ function renderSimulation(app){
   app.querySelectorAll('[data-option]').forEach(b=>b.onclick=()=>{simulation.answers[q.id]=Number(b.dataset.option);render();document.querySelector(`[data-option="${simulation.answers[q.id]}"]`)?.focus({preventScroll:true});});
   $('#prevSim').onclick=()=>{simulation.index--;render();document.querySelector('[data-option="0"]')?.focus({preventScroll:true});};
   $('#nextSim').onclick=()=>{simulation.index++;render();document.querySelector('[data-option="0"]')?.focus({preventScroll:true});};
-  $('#submitSection').onclick=()=>{if(confirm('بعد إنهاء القسم لن تستطيع الرجوع إليه. هل أنت متأكد؟'))advanceSection(false);};
+  $('#submitSection').onclick=async()=>{if(await confirmAction('بعد إنهاء القسم لن تستطيع الرجوع إليه. هل أنت متأكد؟',{title:'إنهاء القسم',confirmText:'إنهاء القسم'}))advanceSection(false);};
 }
 
 
@@ -876,7 +895,7 @@ function renderSettings(app){
     }catch(err){toast(err.message);}};
   const deleteAccountForm=$('#deleteAccountForm'); if(deleteAccountForm)deleteAccountForm.onsubmit=async e=>{e.preventDefault();
     const f=new FormData(e.target);
-    if(!confirm('سيُحذف حسابك وبيانات مزامنتك من الخادم نهائيًا. هل أنت متأكد؟'))return;
+    if(!await confirmAction('سيُحذف حسابك وبيانات مزامنتك من الخادم نهائيًا. هل أنت متأكد؟',{title:'حذف الحساب',confirmText:'حذف الحساب',danger:true}))return;
     try{await apiCall('/api/me/delete',{method:'POST',body:JSON.stringify({password:f.get('password'),confirm:f.get('confirm')})});
       state.apiToken='';state.account=null;state.syncUpdatedAt=0;save();render();toast('حُذف حسابك من الخادم.');
     }catch(err){toast(err.message);}};
@@ -906,7 +925,7 @@ function renderSettings(app){
   $('#copySync').onclick=async()=>{const code=btoa(unescape(encodeURIComponent(JSON.stringify(exportableState()))));$('#syncCode').value=code;
     try{await navigator.clipboard.writeText(code);toast('تم نسخ كود المزامنة.');}catch(e){toast('انسخ الكود الظاهر يدويًا.');}};
   $('#importSync').onclick=()=>{try{importState(JSON.parse(decodeURIComponent(escape(atob($('#syncCode').value.trim())))));}catch(e){toast('كود المزامنة غير صالح.');}};
-  $('#resetBtn').onclick=()=>{if(confirm('سيتم حذف كل البيانات المحلية. هل أنت متأكد؟')){localStorage.removeItem(KEY);state=normalizeState(defaults());training=null;simulation=null;focus={mode:'focus',remaining:25*60,total:25*60,running:false,deadline:0,cycle:1,subject:''};renderGate();render();}};
+  $('#resetBtn').onclick=async()=>{if(await confirmAction('سيتم حذف كل البيانات المحلية. هل أنت متأكد؟',{title:'حذف البيانات المحلية',confirmText:'حذف البيانات',danger:true})){localStorage.removeItem(KEY);state=normalizeState(defaults());training=null;simulation=null;focus={mode:'focus',remaining:25*60,total:25*60,running:false,deadline:0,cycle:1,subject:''};renderGate();render();}};
 }
 function importState(data){
   if(!data||typeof data!=='object'||!Array.isArray(data.tasks))throw new Error('invalid');

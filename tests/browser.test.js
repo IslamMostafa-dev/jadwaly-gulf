@@ -47,6 +47,14 @@ const server=http.createServer((req,res)=>{
         if(!html.trim())throw new Error('Blank route: '+route+' at '+width+'px');
       }
     }
+    await page.goto(base+'#settings',{waitUntil:'domcontentloaded'});
+    await page.locator('#resetBtn').click();
+    const confirmDialog=page.locator('dialog.confirm-dialog[open]');
+    await confirmDialog.waitFor();
+    if(!await confirmDialog.getAttribute('aria-labelledby')||!await confirmDialog.getAttribute('aria-describedby'))
+      throw new Error('Confirmation dialog must expose an accessible title and description');
+    await page.keyboard.press('Escape');
+    await page.locator('dialog.confirm-dialog').waitFor({state:'detached'});
     for(const country of ['sa','ae','kw','qa','om','bh']){
       const countryContext=await browser.newContext();
       const countryPage=await countryContext.newPage();
