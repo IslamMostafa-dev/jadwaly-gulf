@@ -28,4 +28,4 @@ assert.ok(css.includes('.curriculum-source-list')&&css.includes('.compact-curric
 assert.ok(quarter.includes('function qiblaBearing')&&quarter.includes('function hijriDateInfo'),'Prayer page must provide Qibla bearing and Hijri date');
 assert.ok(quarter.includes('ramadan-note'),'Prayer page must include a contextual Ramadan state');
 
-assert.ok(app.includes('function confirmAction')&&!/\\bconfirm\\s*\\(/.test(app),'Product confirmations must use the accessible app-owned dialog, not window.confirm');
+assert.ok(app.includes('function confirmAction')&&!app.includes('confirm('),'Product confirmations must use the accessible app-owned dialog, not window.confirm');
