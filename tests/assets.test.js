@@ -39,6 +39,13 @@ for (const shortcut of manifest.shortcuts || []) {
 }
 
 const htmlRefs = checkHtmlAssets('index.html') + checkHtmlAssets('admin/index.html');
+const html = read('index.html');
+const premiumCss = read('css/premium.css');
+const appJs = read('js/app.js');
+assert.ok(html.includes('css/premium.css'), 'Premium stylesheet must be loaded');
+assert.ok(premiumCss.includes('@media(min-width:1024px)') && premiumCss.includes('.bottom-nav'), 'Desktop navigation layout must remain responsive');
+assert.ok(premiumCss.includes('var(--brand) 0%') && premiumCss.includes('var(--hero2) 100%'), 'Country-specific hero colors must be preserved');
+assert.ok(appJs.includes('placeholder="JG-SAM-XXXX-XXXX-XXXX-XXXX"'), 'Subscription code example must match the generated code format');
 const sw = read('sw.js');
 const start = sw.indexOf('const ASSETS=[');
 const end = sw.indexOf('];', start);
