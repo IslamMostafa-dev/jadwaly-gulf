@@ -18,3 +18,8 @@ assert.ok(app.includes('تعذر تحميل بيانات التدريب'),'Lazy 
 assert.ok(!html.includes('data/questions.js')&&!html.includes('data/tahsili.js')&&!html.includes('data/gulf-exams.js'),'Exam banks must not be loaded on initial page boot');
 assert.ok(!core.includes('🇸🇦')&&!core.includes('🇦🇪')&&!core.includes('🇰🇼')&&!core.includes('🇶🇦')&&!core.includes('🇧🇭')&&!core.includes('🇴🇲'),'Country selection must not depend on emoji flags');
 console.log('App regression checks passed.');
+
+assert.ok(app.includes("state.countryId!=='sa'")&&app.includes('JadwalyGulfCurriculum'),'Non-Saudi users must not be shown Saudi-only curriculum data');
+assert.ok(read('data/gulf-curriculum.js').includes("https://www.edu.gov.qa/ar/Content/QatariSecondaryCertificate"),'Qatar official curriculum source must be present');
+assert.ok(read('index.html').includes('data/gulf-curriculum.js'),'Country curriculum data must load before the app');
+assert.ok(css.includes('.curriculum-source-list')&&css.includes('.compact-curriculum-hero'),'Compact curriculum resource layout must be styled');

@@ -218,7 +218,7 @@ function renderMore(app){
     ['🎯 التعلم والاختبارات',[['qudrat','🎯','الاختبارات','قدرات وتحصيلي وتدريب دولتك'],['library','📚','المكتبة الخليجية','حسب دولة وصف ومادة'],['prayer','🕌','الصلاة','طريقة ومذهب وعدّ تنازلي'],['guide','🧭','دليل الأقسام','كل قسم وحدود الإشعارات والتثبيت']]],
     ['⚙️ الحساب والتطبيق',[['premium','★','بريميوم','الخطط والأسعار حسب دولتك'],['settings','⚙️','الإعدادات','الدولة والمظهر والحساب والمزامنة']]]
   ];
-  if(state.countryId==='sa')groups[1][1].push(['curriculum','🎓','منهج الثانوية','الصفوف والمسارات والمواد والوحدات']);
+  groups[1][1].push(['curriculum','🎓','مناهج دولتك','الصفوف والمسارات والمراجع الرسمية']);
   app.innerHTML=`<section class="page-head"><div><p class="eyebrow">كل أقسام جدولي</p><h1>🧭 المزيد</h1><p class="muted">أقسام مرتبة في مجموعات من غير ما تزحم التنقل اليومي.</p></div></section>
   ${groups.map(g=>`<section class="more-group"><h2>${g[0]}</h2><div class="more-grid">${g[1].map(x=>`<button type="button" class="more-card" data-go="${x[0]}"><span aria-hidden="true">${x[1]}</span><strong>${x[2]}</strong><small>${x[3]}</small></button>`).join('')}</div></section>`).join('')}
   ${zaghloolPrefs().show&&zaghloolPrefs().position==='more'?`<section class="card companion-strip">${zaghloolSvg(76)}<div><h2>زغلول رفيق المذاكرة</h2><p class="muted">${zaghloolMessage(Core.dashboardStats(state))}</p></div></section>`:''}`;

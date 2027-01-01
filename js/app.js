@@ -549,6 +549,35 @@ function gulfHtml(){
 
 /* منهج الثانوية السعودي */
 function renderCurriculum(app){
+  if(state.countryId!=='sa'){
+    const info=window.JadwalyGulfCurriculum?.[state.countryId];
+    if(!info){app.innerHTML='<section class="card"><h1>مناهج دولتك</h1><p class="muted">تعذر تحميل بيانات المراجع. حدّث الصفحة وحاول مجددًا.</p></section>';return;}
+    app.innerHTML=`
+      <section class="hero country-hero compact-curriculum-hero">
+        <div class="hero-motif" aria-hidden="true">🎓</div>
+        <p class="eyebrow">المسار التعليمي الرسمي</p>
+        <h1>مناهج ${esc(info.title)}</h1>
+        <p>${esc(info.stage)}</p>
+      </section>
+      <section class="card curriculum-summary">
+        <h2>ملخص النظام الدراسي</h2>
+        <p>${esc(info.summary)}</p>
+        <p class="muted small">مهم: تختلف المواد حسب الصف والمدرسة ونوع التعليم. هذه الصفحة لا تستبدل الخطة الدراسية المعتمدة من مدرستك.</p>
+      </section>
+      <section class="card">
+        <div class="row spread"><h2>المصادر الرسمية</h2><span class="pill">${info.sources.length} مراجع</span></div>
+        <div class="curriculum-source-list">
+          ${info.sources.map((item,i)=>`<a class="curriculum-source" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer"><span class="curriculum-source-index">${i+1}</span><span class="grow"><strong>${esc(item.label)}</strong><small>فتح المصدر الحكومي الرسمي</small></span><span aria-hidden="true">↗</span></a>`).join('')}
+        </div>
+      </section>
+      <section class="card">
+        <h2>حوّل موادك إلى خطة مذاكرة</h2>
+        <p class="muted small">أضف موادك كما تظهر في جدول مدرستك؛ ستظهر في خطة المواد والمنظّم الذكي والتقويم.</p>
+        <button type="button" class="btn" data-go="plan">فتح خطة المواد</button>
+        <button type="button" class="btn secondary" data-go="lessons">إضافة مواعيد الدروس</button>
+      </section>`;
+    return;
+  }
   if(!CURRICULUM||!CURRICULUM.grades?.length){app.innerHTML='<section class="card"><h1>منهج الثانوية</h1><p class="muted">بيانات المنهج غير متاحة الآن. أعد فتح التطبيق أو تحقق من الاتصال ثم حاول مجددًا.</p><button class="btn" data-go="qudrat">عودة للاختبارات</button></section>';return;}
   const grade=CURRICULUM.grades.find(g=>g.id===state.curriculumGrade)||CURRICULUM.grades[0];
   const track=grade.tracks.find(t=>t.id===state.curriculumTrack)||grade.tracks[0];

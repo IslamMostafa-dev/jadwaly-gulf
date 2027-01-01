@@ -67,3 +67,123 @@ html{scroll-padding-top:88px}body{background:radial-gradient(ellipse at 90% 0%,r
 .calendar-day{min-height:48px;min-width:0;padding:5px 2px;align-items:center;text-align:center}
 .calendar-day strong{font-size:.95rem}
 @media(max-width:420px){.calendar-day{min-height:46px;border-radius:9px}.calendar-head .btn{font-size:.78rem;padding-inline:7px}.calendar-head h2{font-size:.9rem}}
+
+
+/* Compact layout pass — smaller page density, clearer hierarchy */
+:root{--page-gap:12px;--card-pad:16px;--card-radius:17px}
+html{scroll-padding-top:72px}
+body{line-height:1.55}
+.topbar{min-height:58px;padding-block:8px}
+.logo{width:48px;height:48px;border-radius:15px;font-size:24px}
+.logo.small{width:36px;height:36px;border-radius:11px;font-size:18px}
+.brand{gap:9px}
+.brand strong{font-size:.98rem}
+.brand small{font-size:.72rem}
+.app{max-width:1080px;padding:16px 14px 34px}
+.hero{padding:20px 22px;border-radius:22px}
+.hero h1{font-size:clamp(25px,3.5vw,36px);line-height:1.25;margin-bottom:8px}
+.hero p{font-size:.93rem;line-height:1.65}
+.dashboard-hero{min-height:190px}
+.dashboard-hero:after{width:190px;height:190px}
+.dashboard-hero-main{max-width:680px}
+.hero-motif{font-size:clamp(64px,10vw,112px)}
+.page-head{gap:10px;margin:3px 0 12px}
+.page-head h1{font-size:clamp(22px,3vw,30px);line-height:1.3}
+.page-head p{font-size:.88rem;line-height:1.55;margin-top:3px}
+.eyebrow{font-size:.78rem;margin-bottom:4px}
+.card,.dashboard-grid>.card{padding:var(--card-pad);border-radius:var(--card-radius)}
+.card h2,.card h3{font-size:1.02rem;margin-bottom:9px}
+.dashboard-grid{gap:12px;margin-top:12px}
+.grid{gap:11px;margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(205px,1fr))}
+.stat-grid{gap:9px;margin:12px 0 15px}
+.stat-card{padding:12px 10px;border-radius:15px}
+.stat-card>span{width:32px;height:32px;font-size:17px;margin-bottom:7px}
+.stat-card strong{font-size:1.18rem}
+.stat-card small{font-size:.76rem}
+.week-grid{gap:7px}
+.week-day{padding:9px;min-height:94px;border-radius:13px}
+.week-lesson{padding:7px 8px;margin:5px 0}
+.week-lesson strong{font-size:.78rem}
+.week-lesson small{font-size:.7rem}
+.schedule-item{padding:9px 0;gap:9px}
+.free-slot{padding:8px 0}
+.achievement-grid{gap:7px}
+.achievement{padding:9px 6px;border-radius:12px}
+.achievement span{font-size:21px}
+.achievement strong{font-size:.85rem}
+.achievement small{font-size:.7rem}
+.field{gap:4px;margin:8px 0}
+.input,select.input,textarea.input{min-height:43px;padding:9px 11px;border-radius:11px}
+.btn{min-height:42px;padding:9px 13px;border-radius:11px;font-size:.9rem}
+.btn.small-btn{min-height:36px;padding:6px 9px;font-size:.8rem}
+.option{min-height:44px;padding:10px 12px;border-radius:12px}
+.tabs{gap:7px;margin-top:10px}
+.tabs .btn{min-height:40px;padding:8px 11px}
+.more-group{margin:12px 0}
+.more-group>h2{font-size:1rem;margin:0 0 8px}
+.more-grid{gap:9px}
+.more-card{min-height:90px;padding:12px;border-radius:14px}
+.more-card>span{font-size:20px}
+.more-card strong{font-size:.9rem}
+.more-card small{font-size:.75rem;line-height:1.4}
+.bottom-nav button{min-height:48px}
+.alert{padding:9px 12px;font-size:.86rem}
+.toast{padding:10px 13px}
+.table th,.table td{padding:8px}
+@media(min-width:1024px){
+  .bottom-nav{width:198px;padding:calc(76px + env(safe-area-inset-top)) 11px calc(14px + env(safe-area-inset-bottom)) max(11px,env(safe-area-inset-left))}
+  .bottom-nav button{min-height:47px;padding:9px 11px;gap:10px}
+  .bottom-nav span{font-size:13px}
+  .topbar{margin-inline-start:-198px;padding-inline-start:calc(198px + max(16px,env(safe-area-inset-left)))}
+  .app{max-width:1160px;padding:18px 22px 34px}
+  .toast{inset-inline-start:calc(212px + env(safe-area-inset-left))}
+}
+@media(max-width:1023px){
+  body{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+  .app{padding:12px 10px calc(92px + env(safe-area-inset-bottom))}
+  .hero{padding:17px;border-radius:18px}
+  .dashboard-hero{min-height:164px;padding:17px}
+  .hero h1{font-size:26px}
+  .hero p{font-size:.87rem}
+  .hero .row{margin-top:10px!important;gap:6px}
+  .hero .btn{min-height:40px;padding:8px 10px;font-size:.82rem}
+  .hero-motif{font-size:66px;top:5%;inset-inline-end:0}
+  .stat-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+  .stat-card{padding:10px 7px}
+  .stat-card>span{width:28px;height:28px;margin-bottom:5px}
+  .stat-card strong{font-size:1.05rem}
+  .stat-card small{font-size:.69rem}
+  .dashboard-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  .dashboard-grid>.card,.card{padding:13px;border-radius:15px}
+  .dashboard-grid .span-2{grid-column:1/-1}
+  .page-head{margin:2px 0 10px}
+  .page-head h1{font-size:22px}
+  .page-head p{font-size:.82rem}
+  .bottom-nav{inset-inline:8px;bottom:max(6px,env(safe-area-inset-bottom));padding:4px;gap:1px;border-radius:15px}
+  .bottom-nav button{min-height:46px;padding:4px 0;border-radius:11px}
+  .bottom-nav button>span:first-child{font-size:17px}
+  .bottom-nav span{font-size:9px}
+}
+@media(max-width:420px){
+  .dashboard-grid{grid-template-columns:1fr}
+  .dashboard-grid>.card.span-2{grid-column:auto}
+  .stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .more-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .form-grid{grid-template-columns:1fr}
+  .calendar-head{gap:4px}
+}
+@media(prefers-reduced-motion:reduce){.more-card:hover,.stat-card:hover{transform:none}}
+
+
+/* Country curriculum references */
+.curriculum-summary{margin-top:11px}
+.curriculum-summary p{max-width:900px}
+.curriculum-source-list{display:grid;gap:8px}
+.curriculum-source{display:flex;align-items:center;gap:10px;padding:11px 12px;border:1px solid var(--line);border-radius:13px;background:var(--bg);color:var(--ink);text-decoration:none;min-width:0}
+.curriculum-source:hover{border-color:var(--brand-text);background:color-mix(in srgb,var(--brand) 5%,var(--card))}
+.curriculum-source-index{display:grid;place-items:center;flex:0 0 30px;height:30px;border-radius:9px;background:color-mix(in srgb,var(--brand) 12%,var(--card));color:var(--brand-text);font-weight:900}
+.curriculum-source strong,.curriculum-source small{display:block}
+.curriculum-source strong{font-size:.9rem}
+.curriculum-source small{color:var(--muted);font-size:.75rem;margin-top:2px}
+.curriculum-source>span:last-child{font-size:1.1rem;color:var(--brand-text)}
+.compact-curriculum-hero{min-height:145px}

@@ -47,6 +47,25 @@ const server=http.createServer((req,res)=>{
         if(!html.trim())throw new Error('Blank route: '+route+' at '+width+'px');
       }
     }
+    for(const country of ['sa','ae','kw','qa','om','bh']){
+      const countryContext=await browser.newContext();
+      const countryPage=await countryContext.newPage();
+      countryPage.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
+      countryPage.on('pageerror',e=>errors.push(e.message));
+      await countryPage.goto(base,{waitUntil:'domcontentloaded'});
+      await countryPage.locator('button[data-country="'+country+'"]').click();
+      await countryPage.goto(base+'#curriculum',{waitUntil:'domcontentloaded'});
+      await countryPage.locator('#app').waitFor();
+      if(country==='sa'){
+        if(!await countryPage.locator('#app').getByText('منهج الثانوية — السعودية',{exact:false}).count())throw new Error('Saudi curriculum did not render');
+      }else{
+        const titles={ae:'الإمارات',kw:'الكويت',qa:'قطر',om:'سلطنة عُمان',bh:'مملكة البحرين'};
+        if(!await countryPage.locator('#app').getByText('مناهج '+titles[country],{exact:false}).count())throw new Error('Country curriculum resources missing for '+country);
+        const links=await countryPage.locator('#app a.curriculum-source').count();
+        if(!links)throw new Error('Official curriculum references missing for '+country);
+      }
+      await countryContext.close();
+    }
     if(errors.length)throw new Error('Browser console errors:\n'+errors.join('\n'));
     if(missing.length)throw new Error('404 responses:\n'+missing.join('\n'));
     await context.close();
