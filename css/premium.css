@@ -200,3 +200,157 @@ body{line-height:1.55}
 .ramadan-note{margin-top:10px;background:color-mix(in srgb,var(--accent) 12%,var(--card));border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
 .ramadan-note h2{margin:0 0 5px}.ramadan-note p{margin:0;font-size:.88rem}
 @media(max-width:420px){.qibla-card{gap:8px}.qibla-dial{flex-basis:94px;width:94px;height:94px}.qibla-center{bottom:13px}}
+
+
+/* Jadwaly Plus visual language — shared Egyptian purple/navy identity */
+:root{
+  --bg:#f5f6fc;
+  --card:#ffffff;
+  --ink:#202342;
+  --muted:#777b98;
+  --brand:#7564dc;
+  --brand2:#9185ed;
+  --hero2:#171b3b;
+  --accent:#c8a95b;
+  --line:#ececf5;
+  --danger:#d34c63;
+  --shadow:0 12px 34px rgba(32,32,75,.07);
+  --radius:18px;
+}
+body{
+  background:radial-gradient(ellipse at 88% 0%,rgba(117,100,220,.075),transparent 34%),var(--bg);
+  color:var(--ink);
+}
+body[data-theme="night"]{
+  --bg:#111426;
+  --card:#1c2037;
+  --ink:#eef0ff;
+  --muted:#a4a8c5;
+  --line:#303550;
+  --shadow:0 12px 34px rgba(0,0,0,.20);
+}
+body[data-theme="sand"]{
+  --bg:#fbf8f0;
+  --card:#fffdf8;
+  --ink:#302b42;
+  --muted:#756e80;
+  --line:#ebe5d9;
+  --brand:#7564dc;
+  --brand2:#9185ed;
+  --hero2:#252a55;
+}
+.topbar{
+  background:rgba(255,255,255,.94);
+  border-bottom:1px solid var(--line);
+  box-shadow:0 5px 24px rgba(32,32,75,.045);
+}
+body[data-theme="night"] .topbar{background:rgba(28,32,55,.94)}
+.logo{
+  background:linear-gradient(135deg,#9a8cff,#6353c9);
+  box-shadow:0 8px 18px rgba(99,83,201,.22);
+}
+.hero{
+  background:linear-gradient(125deg,#171b3b 0%,#252a55 48%,#7564dc 115%);
+  border:1px solid rgba(255,255,255,.12);
+  box-shadow:0 22px 55px rgba(32,32,75,.18);
+}
+.hero .eyebrow{color:#e5dcff}
+.hero .btn.gold{background:linear-gradient(135deg,#f0d995,#c8a95b);color:#30264a}
+.hero .btn.secondary,.btn.secondary{
+  background:#f3f1ff;
+  border-color:#d9d3ff;
+  color:#5143b2;
+}
+body[data-theme="night"] .btn.secondary{
+  background:#302b50;
+  border-color:#514a83;
+  color:#ded9ff;
+}
+.stat-card>span{background:#f0edff;color:#6254c4}
+.stat-card strong{color:var(--brand)}
+.week-day.today{background:#f8f6ff;border-color:#988be9;box-shadow:inset 0 0 0 1px rgba(117,100,220,.08)}
+.week-lesson{
+  background:linear-gradient(100deg,color-mix(in srgb,var(--item,var(--brand)) 12%,white),#fff);
+  border-inline-start-color:var(--item,var(--brand));
+}
+body[data-theme="night"] .week-lesson{background:#252944}
+.prayer{background:linear-gradient(150deg,#faf9ff,#f0edff);border-color:#e5e0ff}
+.prayer strong{color:#5143b2}
+.prayer-next-line{background:#f0edff}
+body[data-theme="night"] .prayer,body[data-theme="night"] .prayer-next-line{background:#252944;border-color:#39345f}
+.bottom-nav{
+  background:rgba(23,27,59,.98);
+  border-color:rgba(255,255,255,.10);
+  box-shadow:0 12px 40px rgba(17,19,42,.22);
+}
+.bottom-nav button{color:#c7c9df}
+.bottom-nav button.active{background:#ffffff18;color:#fff}
+.bottom-nav button.active span:last-child{font-weight:900}
+.bottom-nav button:hover{background:#ffffff12;color:#fff}
+.toast{background:#171b3b}
+.alert.offline{background:#eef2ff;color:#343b78;border-color:#cbd3ff}
+body[data-theme="night"] .alert.offline{background:#1d2545;color:#d3d9ff;border-color:#3a477c}
+.more-card:hover{border-color:#a89df0}
+.gate{
+  background:radial-gradient(circle at 20% 10%,#5143b2,transparent 35%),linear-gradient(145deg,#10142f,#252a55 60%,#7564dc);
+}
+.country-grid button:hover{border-color:#7564dc}
+.confirm-dialog::backdrop{background:rgba(17,20,38,.62)}
+@media(min-width:1024px){
+  .bottom-nav{
+    background:linear-gradient(180deg,#171b3b,#202449);
+    border:0;
+    border-inline-end:1px solid rgba(255,255,255,.08);
+    box-shadow:8px 0 32px rgba(17,19,42,.10);
+    align-content:start;
+    grid-template-columns:1fr;
+    padding:calc(78px + env(safe-area-inset-top)) 13px 18px;
+  }
+  .bottom-nav::before{
+    content:"التنقل الرئيسي";
+    display:block;
+    color:#9699bb;
+    font-size:11px;
+    font-weight:800;
+    padding:0 13px 10px;
+    border-bottom:1px solid rgba(255,255,255,.10);
+    margin-bottom:8px;
+  }
+  .bottom-nav::after{
+    content:"جدولي Plus\A مساحة واحدة لتنظيم الدراسة والإنجاز";
+    white-space:pre-line;
+    display:block;
+    margin-top:24px;
+    padding:14px 12px;
+    border:1px solid rgba(255,255,255,.13);
+    border-radius:14px;
+    background:rgba(255,255,255,.06);
+    color:#c7c9df;
+    font-size:11px;
+    line-height:1.8;
+  }
+  .bottom-nav button{border-radius:12px;color:#c7c9df}
+  .bottom-nav button.active{background:linear-gradient(100deg,rgba(117,100,220,.35),rgba(255,255,255,.08));color:#fff;box-shadow:inset -3px 0 #9a8cff}
+  .topbar{background:rgba(255,255,255,.95)}
+  body[data-theme="night"] .topbar{background:rgba(28,32,55,.96)}
+  .app{max-width:1260px}
+}
+@media(max-width:1023px){
+  .bottom-nav{background:rgba(23,27,59,.96);border:1px solid rgba(255,255,255,.10)}
+  .bottom-nav button{color:#c7c9df}
+  .bottom-nav button.active{background:#ffffff1c;color:#fff}
+  .app{max-width:1000px}
+}
+@media(max-width:600px){
+  .topbar{padding:10px 13px}
+  .logo.small{width:38px;height:38px}
+  .app{padding-inline:11px}
+  .hero{border-radius:20px}
+  .dashboard-grid>.card,.card{border-radius:16px}
+  .bottom-nav{inset-inline:8px;bottom:max(7px,env(safe-area-inset-bottom));border-radius:17px}
+  .bottom-nav button{min-height:49px}
+}
+@media(prefers-reduced-motion:reduce){
+  .stat-card,.btn,.more-card,.country-grid button{transition:none!important}
+  .stat-card:hover,.btn:hover,.more-card:hover{transform:none!important}
+}
