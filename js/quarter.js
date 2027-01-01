@@ -55,13 +55,30 @@ function bindPrayerSettings(prefix='prayer'){
     toast(await fetchPrayer(true)?'تم تحديث مواقيت الصلاة.':'تعذر جلب المواقيت؛ المعروض هو الحساب المحلي التقريبي.');
   };
 }
+function hijriDateInfo(date=new Date()){
+  let formatter;
+  try{formatter=new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura',{day:'numeric',month:'long',year:'numeric'});}
+  catch(e){formatter=new Intl.DateTimeFormat('ar-SA-u-ca-islamic',{day:'numeric',month:'long',year:'numeric'});}
+  const parts=formatter.formatToParts(date);
+  const month=parts.find(p=>p.type==='month')?.value||'';
+  return {text:formatter.format(date),month,isRamadan:/رمضان|ramadan/i.test(month)};
+}
+function qiblaBearing(){
+  const place=city(),lat=Number(place.lat),lon=Number(place.lon);
+  if(!Number.isFinite(lat)||!Number.isFinite(lon))return null;
+  const rad=Math.PI/180,phi1=lat*rad,phi2=21.422487*rad,delta=(39.826206-lon)*rad;
+  const y=Math.sin(delta),x=Math.cos(phi1)*Math.tan(phi2)-Math.sin(phi1)*Math.cos(delta);
+  return (Math.atan2(y,x)/rad+360)%360;
+}
 function renderPrayer(app){
   const p=prayerData(),next=nextPrayerInfo(),pref=prefs().prayer;
+  const hijri=hijriDateInfo(),qibla=qiblaBearing();
   app.innerHTML=`<section class="page-head"><div><p class="eyebrow">${country().flag} ${country().name} • ${esc(city().name)}</p>
     <h1>🕌 مواقيت الصلاة</h1><p class="muted">الدولة والمدينة وطريقة الحساب ومذهب العصر والتنبيه، مع عدّ تنازلي للصلاة التالية.</p></div>
     <span class="pill">${esc(p.methodName||Core.prayerMethod(state.countryId,pref.method).name)}</span></section>
   <section class="hero prayer-hero"><div><p class="eyebrow">الصلاة التالية</p><h2><span data-prayer-next-name>${next.name}${next.tomorrow?' غدًا':''}</span> • <span data-prayer-next-time>${next.time}</span></h2>
-    <p>متبقي تقريبًا <strong data-prayer-countdown>${countdownLabel(next.remainingMinutes)}</strong></p></div>
+    <p>متبقي تقريبًا <strong data-prayer-countdown>${countdownLabel(next.remainingMinutes)}</strong></p>
+    <p class="prayer-hijri-date">${esc(hijri.text)} ${hijri.isRamadan?'• 🌙 رمضان كريم':''}</p></div>
     <div class="prayer-next-time" aria-hidden="true">🕌</div></section>
   <div class="dashboard-grid">
     <section class="card"><h2>مواقيت اليوم — ${esc(p.city)}</h2>
@@ -69,8 +86,16 @@ function renderPrayer(app){
       <p class="muted small">المصدر: ${esc(p.source)} • المنطقة الزمنية: ${esc(p.timezone||country().timezone)} • العصر: ${p.asrSchool==='hanafi'?'الحنفي':'الجمهور'}.</p>
       <p class="alert" style="margin:12px 0 0">${esc(p.accuracy||'قد تختلف الدقائق حسب طريقة الحساب؛ تحقق من تقويم مدينتك/مسجدك.')} عند الاتصال تُجلب المواقيت من Aladhan بالطريقة والمذهب المختارين، ودون اتصال يُستخدم حساب شمسي محلي تقريبي.</p>
     </section>
+    <section class="card qibla-card"><div><h2>🧭 اتجاه القبلة</h2>
+      <p class="muted small">الاتجاه التقريبي من ${esc(city().name)} إلى الكعبة</p>
+      ${qibla==null?'<p class="muted">إحداثيات المدينة غير متاحة.</p>':`<strong class="qibla-degree">${Math.round(qibla)}°</strong><p class="muted small">من اتجاه الشمال مع عقارب الساعة</p>`}
+      <p class="muted small">المؤشر ثابت حسب موقع المدينة المختارة، وليس بوصلة حسّاسة لاتجاه الهاتف.</p>
+    </div>
+    ${qibla==null?'':`<div class="qibla-dial" role="img" aria-label="اتجاه القبلة ${Math.round(qibla)} درجة"><span class="qibla-north">ش</span><span class="qibla-arrow" style="transform:rotate(${qibla}deg)">▲</span><span class="qibla-center">الكعبة</span></div>`}
+    </section>
     <section class="card"><h2>إعدادات الصلاة والتنبيه</h2>${prayerSettingsHtml('prayer')}</section>
-  </div>`;
+  </div>
+  ${hijri.isRamadan?`<section class="card ramadan-note"><h2>🌙 وضع رمضان</h2><p>رمضان حسب التقويم الهجري في جهازك. اعتبر الفجر بداية الإمساك والمغرب وقت الإفطار، وتحقق من تقويم المسجد المحلي عند اختلاف الدقائق.</p></section>`:''}`;
   bindPrayerSettings('prayer');
   fetchPrayer();
 }
@@ -78,7 +103,7 @@ function renderPrayer(app){
 const GUIDE=[
  ['المنظّم اليومي','🏠',[['home','الرئيسية','زغلول وإحصاءات وجدول أسبوع ودروس ومهام وصلاة'],['lessons','الدروس','أيام متعددة وتعارضات ومعلم ومكان'],['tasks','المهام','أهمية واستحقاق وترتيب تلقائي'],['focus','التركيز','جلسات وراحة وسجل'],['plan','خطة المواد','أولوية الأضعف وتوزيع جلسات']]],
  ['الدراسة الذكية','🧠',[['smart','المنظّم الذكي','جلسات وراحات حول الدروس'],['calendar','التقويم','دروس وجلسات وامتحانات ومهام'],['exams','الامتحانات','عدّ تنازلي ومراجعة موزعة'],['grades','الدرجات','نسب ومتوسطات وتطور'],['notes','الملاحظات','بحث وحفظ تلقائي'],['cards','البطاقات','تكرار متباعد وغلطات كبطاقات'],['print','طباعة الجداول','يومي وأسبوعي وشهري']]],
- ['الخليج والتعلم','🌴',[['qudrat','الاختبارات','قدرات وتحصيلي وتدريب دولتك ومحاكاة'],['curriculum','منهج الثانوية السعودي','صفوف ومسارات ومواد ووحدات'],['library','المكتبة الخليجية','محتوى حسب دولة وصف ومادة'],['prayer','الصلاة','مدينة وطريقة ومذهب وعدّ تنازلي']]],
+ ['الخليج والتعلم','🌴',[['qudrat','الاختبارات','قدرات وتحصيلي وتدريب دولتك ومحاكاة'],['curriculum','مناهج دولتك','الصفوف والمسارات والمراجع الرسمية'],['library','المكتبة الخليجية','محتوى حسب دولة وصف ومادة'],['prayer','الصلاة','مدينة وطريقة ومذهب وعدّ تنازلي']]],
  ['الحساب والتطبيق','⚙️',[['premium','بريميوم','أسعار دولة وتجربة ومقارنة وأكواد'],['settings','الإعدادات','عام ومتقدم وحساب ومزامنة ونسخ احتياطي وإشعارات وزغلول ومظهر وتثبيت']]]
 ];
 function renderGuide(app){
@@ -93,7 +118,7 @@ function renderGuide(app){
     <button class="btn secondary hero-secondary" id="guideInstall" ${install.installed?'disabled':''}>${install.installed?'التطبيق مثبّت ✓':'تثبيت التطبيق'}</button></div>
     <p class="small">${install.installed?'يعمل من الشاشة الرئيسية ودون اتصال بعد أول تحميل.':install.available?'يمكن تثبيته الآن من المتصفح.':'إن لم يظهر زر التثبيت، افتح قائمة المتصفح واختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».'}</p></section>
   ${GUIDE.map(group=>`<section class="more-group"><h2>${group[1]} ${group[0]}</h2><div class="more-grid">
-    ${group[2].filter(x=>x[0]!=='curriculum'||state.countryId==='sa').map(x=>`<button type="button" class="more-card" data-go="${x[0]}"><strong>${x[1]}</strong><small>${x[2]}</small></button>`).join('')}
+    ${group[2].map(x=>`<button type="button" class="more-card" data-go="${x[0]}"><strong>${x[1]}</strong><small>${x[2]}</small></button>`).join('')}
   </div></section>`).join('')}
   <div class="dashboard-grid">
     <section class="card"><h2>🔔 حدود الإشعارات بصراحة</h2><p class="muted">إشعارات الدروس والمهام والامتحانات والصلاة تعمل من المتصفح أثناء فتح التطبيق أو نشاطه بعد منح الإذن. لا يضمن المتصفح الإرسال بعد إغلاقه أو تقييد البطارية؛ للمواعيد الحرجة استخدم منبه الجهاز أيضًا.</p>
