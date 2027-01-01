@@ -351,7 +351,7 @@ assert.ok(manifest.icons.some(x=>x.src==='icons/icon.svg'&&x.type==='image/svg+x
 assert.equal(manifest.scope,'./');assert.equal(manifest.start_url,'./index.html');
 assert.ok(indexSource.includes('href="icons/icon.svg"'));
 assert.ok(swSource.includes('./icons/icon.svg'));
-assert.ok(!manifest.icons.some(x=>/\\.png$/i.test(x.src)),'لا تشير manifest إلى أيقونات PNG غير موجودة');
+assert.ok(!manifest.icons.some(x=>String(x.src).toLowerCase().endsWith('.png')),'لا تشير manifest إلى أيقونات PNG غير موجودة');
 for(const tpl of ['classic','color','minimal','ocean','desert','palm','royal','mono','soft','bold'])
   assert.equal(Core.normalizePrintSettings({template:tpl}).template,tpl,tpl);
 for(const track of ['scientific','theoretical']){
