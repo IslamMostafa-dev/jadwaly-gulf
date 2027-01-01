@@ -679,7 +679,7 @@ function renderPremium(app){
 
   <div class="grid">
     <section class="card"><h2>استرداد كود اشتراك</h2>
-      <form id="redeemForm"><label class="field">الكود<input class="input code" name="code" required placeholder="JG-SA M-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" dir="ltr"></label>
+      <form id="redeemForm"><label class="field">الكود<input class="input code" name="code" required placeholder="JG-SAM-XXXX-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" dir="ltr"></label>
       <button class="btn">تفعيل الكود</button></form><p class="muted small">الكود مرتبط بالدولة والمدة وعدد مرات الاستخدام.</p></section>
     <section class="card"><h2>حالة اشتراكك</h2>
       ${status.active?`<p>★ ${status.trialActive?'تجربة بريميوم':'بريميوم'} مفعّل حتى <strong>${fmtDate(status.until)}</strong> (${status.daysLeft} يوم متبقٍ).</p>`:'<p class="muted">أنت على الخطة المجانية الكاملة للمنظّم.</p>'}
