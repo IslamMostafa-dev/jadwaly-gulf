@@ -34,5 +34,8 @@ jobs:
       - name: Run core and server tests
         run: npm test
 
+      - name: Validate HTML, manifest and Service Worker assets
+        run: node tests/assets.test.js
+
       - name: Validate PWA manifest JSON
         run: node -e "JSON.parse(require('node:fs').readFileSync('manifest.webmanifest','utf8')); console.log('Manifest JSON is valid')"
