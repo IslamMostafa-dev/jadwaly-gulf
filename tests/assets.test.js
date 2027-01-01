@@ -20,6 +20,7 @@ for(const match of html.matchAll(/<(?:script|link)[^>]*?(?:src|href)=["']([^"']+
 for(const ref of refs)assert.ok(exists(ref),`HTML asset is missing: ${ref}`);
 assert.ok(html.includes('css/premium.css'),'Premium stylesheet must be loaded');
 assert.ok(premiumCss.includes('@media(min-width:1024px)')&&premiumCss.includes('.bottom-nav'),'Desktop navigation layout must remain responsive');
+assert.ok(premiumCss.includes('var(--brand) 0%')&&premiumCss.includes('var(--hero2) 100%'),'Country-specific hero colors must be preserved');
 assert.ok(appJs.includes('placeholder="JG-SAM-XXXX-XXXX-XXXX-XXXX"'),'Subscription code example must match the generated code format');
 
 assert.ok(manifest.start_url==='./index.html','PWA start_url must remain relative');
